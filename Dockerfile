@@ -6,7 +6,7 @@
 #   édition privée :  docker build --build-arg EDITION=prive -t <nom> .
 
 # ---- interface web (compilée une fois, sur la machine qui construit l'image)
-FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS ui
+FROM --platform=$BUILDPLATFORM node:25-bookworm-slim AS ui
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
