@@ -1,0 +1,10 @@
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+.git
+*.sqlite3
+exemples
+_a_supprimer
+*.ogg
+dist
+build

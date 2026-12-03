@@ -1,0 +1,61 @@
+name: Tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: Moteur OCR et langues de test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-osd tesseract-ocr-fra tesseract-ocr-tur \
+            tesseract-ocr-eng tesseract-ocr-rus tesseract-ocr-ara poppler-utils fonts-dejavu-core libraqm0 libfribidi0
+      - run: pip install -r backend/requirements-dev.txt
+      - run: cd backend && python -m pytest -q
+
+  interface:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: cd frontend && npm ci && npm run build
+
+  installeurs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scripts shell (shellcheck)
+        run: shellcheck -S warning scripts/*.sh packaging/linux/*.sh packaging/linux/postinst packaging/linux/prerm packaging/linux/postrm
+      - name: Textes de l'installeur Windows à jour (packaging/windows/messages.iss)
+        run: |
+          python3 packaging/windows/messages.py
+          git diff --exit-code packaging/windows/messages.iss
+
+  installeur-windows:
+    # compile l'installeur avec un programme factice : vérifie le script Inno Setup (pages, textes, code Pascal)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - shell: pwsh
+        run: |
+          python packaging/windows/messages.py
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          $editions = Get-ChildItem backend\vdf\editions\*.json | ForEach-Object { $_.BaseName }
+          foreach ($ed in $editions) {
+            $n = (Get-Content -Raw -Encoding UTF8 "backend\vdf\editions\$ed.json" | ConvertFrom-Json).win_name
+            New-Item -ItemType Directory -Force dist\$n | Out-Null
+            Set-Content dist\$n\$n.exe "factice"
+          }
+          foreach ($ed in $editions) {
+            & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=0.0.0" "/DEdition=$ed" packaging\windows\installer.iss
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

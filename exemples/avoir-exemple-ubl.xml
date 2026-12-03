@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CreditNote xmlns="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
+  xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+  xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:ID>AV2026-00311</cbc:ID>
+  <cbc:IssueDate>2026-10-20</cbc:IssueDate>
+  <cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>
+  <cbc:BuyerReference>MAISON DUPONT - WOIPPY</cbc:BuyerReference>
+  <cac:AccountingSupplierParty><cac:Party>
+    <cac:PartyName><cbc:Name>NEGOCE DEMO MATERIAUX</cbc:Name></cac:PartyName>
+    <cac:PartyLegalEntity><cbc:RegistrationName>NEGOCE DEMO MATERIAUX</cbc:RegistrationName><cbc:CompanyID>12345678900011</cbc:CompanyID></cac:PartyLegalEntity>
+  </cac:Party></cac:AccountingSupplierParty>
+  <cac:LegalMonetaryTotal><cbc:LineExtensionAmount currencyID="EUR">69.50</cbc:LineExtensionAmount></cac:LegalMonetaryTotal>
+  <cac:CreditNoteLine>
+    <cbc:ID>1</cbc:ID><cbc:CreditedQuantity unitCode="H87">10</cbc:CreditedQuantity>
+    <cbc:LineExtensionAmount currencyID="EUR">69.50</cbc:LineExtensionAmount>
+    <cac:Item><cbc:Name>Plaque de plâtre BA13 2500x1200 (retour)</cbc:Name>
+      <cac:SellersItemIdentification><cbc:ID>102340</cbc:ID></cac:SellersItemIdentification></cac:Item>
+    <cac:Price><cbc:PriceAmount currencyID="EUR">6.95</cbc:PriceAmount></cac:Price>
+  </cac:CreditNoteLine>
+</CreditNote>

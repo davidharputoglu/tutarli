@@ -1,0 +1,41 @@
+{
+  "id": "public",
+  "name": "Tutarlı",
+  "short_name": "Tutarlı",
+  "slug": "tutarli",
+  "win_name": "Tutarli",
+  "windows_app_id": "6F2B9C14-3E7A-4D0B-9A51-7C4E2B8D1F60",
+  "tagline": "Contrôle des factures fournisseurs par rapport à vos prix négociés",
+  "accent": "#0f766e",
+  "credits": "David HARPUTOGLU, aidé par IA",
+  "author": "David HARPUTOGLU",
+  "contact": "kasparof57@gmail.com",
+  "license": "AGPL-3.0-or-later",
+  "license_logo": "/brand/agplv3.svg",
+  "license_url": "/licence/agpl-3.0.txt",
+  "source_url": "https://github.com/davidharputoglu/tutarli",
+  "features": {
+    "ocr": true,
+    "facture_electronique": true,
+    "multi_fournisseurs": true,
+    "recap_chantier": true
+  },
+  "languages": [
+    "fr",
+    "en",
+    "ar",
+    "es",
+    "pt",
+    "it",
+    "tr",
+    "az",
+    "kk",
+    "ky",
+    "uz",
+    "tt",
+    "ug",
+    "tk"
+  ],
+  "logo": "/brand/logo-public-192.png",
+  "default_activity": "autre"
+}

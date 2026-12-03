@@ -1,0 +1,26 @@
+node_modules/
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+venv/
+*.sqlite3
+*.sqlite3-*
+dist/
+build/
+_a_supprimer/
+*.ogg
+/*.png
+# édition écrite à la fabrication des paquets (build.sh, vdf.spec, Dockerfile)
+backend/vdf/editions/default.txt
+# écrit par packaging/windows/messages.py (noms des éditions, dont l'édition privée)
+packaging/windows/editions.iss
+.ruff_cache/
+# édition privée : gardée dans son propre dépôt privé, jamais dans le dépôt public
+backend/vdf/editions/prive.json
+backend/vdf/static/brand/logo-prive-*
+backend/vdf/static/brand/favicon-prive.ico
+frontend/public/brand/logo-prive-*
+frontend/public/brand/favicon-prive.ico
+assets/logo-prive*
+assets/icons-prive/

@@ -1,0 +1,19 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 David HARPUTOGLU
+# Après désinstallation. Les données (/var/lib/@APP@ et ~/.local/share/…) sont gardées,
+# sauf en « purge » (.deb).
+APP=/opt/@APP@
+NAME=@APP@
+case "$1" in
+  remove|purge|0)
+    # restes créés après l'installation (environnement Python, caches) : le dossier entier est à nous
+    rm -rf "$APP"
+    command -v systemctl >/dev/null 2>&1 && systemctl daemon-reload 2>/dev/null || true
+    ;;
+esac
+if [ "$1" = "purge" ]; then
+  rm -rf /var/lib/$NAME
+  userdel $NAME 2>/dev/null || true
+fi
+exit 0

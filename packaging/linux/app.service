@@ -1,0 +1,15 @@
+[Unit]
+Description=@NAME@ (mode serveur)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=@APP@
+Environment=VDF_DATA_DIR=/var/lib/@APP@
+Environment=VDF_NO_BROWSER=1
+ExecStart=/usr/bin/@APP@ --no-browser
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,60 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 David HARPUTOGLU
+# Après installation (.deb « configure » ou .rpm %post) : environnement Python, utilisateur du service.
+set -e
+APP=/opt/@APP@
+NAME=@APP@
+
+case "$1" in abort-*) exit 0 ;; esac
+
+# script de réinstallation des composants (utile si l'installation s'est faite sans internet)
+cat > "$APP/reinstaller-composants.sh" <<'EOS'
+#!/bin/sh
+set -e
+APP=/opt/@APP@
+PY=$(command -v python3)
+if [ ! -x "$APP/venv/bin/python" ] || ! "$APP/venv/bin/python" -c "import sys" 2>/dev/null; then
+  rm -rf "$APP/venv"
+  "$PY" -m venv "$APP/venv"
+fi
+EXTRA=""
+case "$(uname -m)" in armv6l|armv7l) EXTRA="--extra-index-url https://www.piwheels.org/simple" ;; esac
+"$APP/venv/bin/pip" install --disable-pip-version-check -q --upgrade pip
+# shellcheck disable=SC2086
+"$APP/venv/bin/pip" install --disable-pip-version-check -q $EXTRA -r "$APP/backend/requirements.txt"
+echo "Composants Python installés."
+EOS
+chmod 0755 "$APP/reinstaller-composants.sh"
+
+echo "@NAME@ : installation des composants Python (connexion internet nécessaire)…"
+if ! "$APP/reinstaller-composants.sh"; then
+  echo "ATTENTION : composants non installés (pas de connexion ?). Relancez plus tard : sudo $APP/reinstaller-composants.sh"
+fi
+
+# utilisateur système pour le mode serveur (service)
+if ! id $NAME >/dev/null 2>&1; then
+  useradd --system --home-dir /var/lib/$NAME --no-create-home --shell /usr/sbin/nologin $NAME 2>/dev/null || \
+  adduser --system --home /var/lib/$NAME --no-create-home $NAME 2>/dev/null || true
+fi
+mkdir -p /var/lib/$NAME
+chown $NAME /var/lib/$NAME 2>/dev/null || true
+
+command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q 2>/dev/null || true
+command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q /usr/share/icons/hicolor 2>/dev/null || true
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl daemon-reload 2>/dev/null || true
+  systemctl is-enabled --quiet $NAME 2>/dev/null && systemctl restart $NAME 2>/dev/null || true
+fi
+
+cat <<'EOM'
+
+  @NAME@ est installé.
+  - Ordinateur de bureau : lancez-le depuis le menu des applications (ou la commande @APP@).
+  - Serveur / Raspberry Pi : réglez /etc/@APP@/config.env (VDF_HOST=0.0.0.0, port, langues)
+    puis :  sudo systemctl enable --now @APP@
+  - Première ouverture : l'application demande de créer le compte administrateur. Depuis un autre appareil,
+    elle demande le code écrit dans /var/lib/@APP@/code-installation.txt.
+
+EOM
+exit 0

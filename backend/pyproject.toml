@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tutarli"
+version = "0.1.0"
+description = "Vérification des factures, avoirs et devis fournisseurs par rapport aux prix négociés (OCR multilingue, Factur-X, récap par chantier)"
+readme = "../README.md"
+requires-python = ">=3.9"
+license = { text = "AGPL-3.0-or-later" }
+classifiers = [
+  "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+]
+authors = [{ name = "David HARPUTOGLU, aidé par IA", email = "kasparof57@gmail.com" }]
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn>=0.27",
+  "python-multipart>=0.0.9",
+  "itsdangerous>=2.1",
+  "openpyxl>=3.1",
+  "xlrd>=2.0",
+  "pypdf>=4.0",
+  "Pillow>=10",
+  "pypdfium2>=4; platform_machine != 'armv7l' and platform_machine != 'armv6l'",
+]
+
+[project.scripts]
+tutarli = "vdf.__main__:main"
+
+[tool.setuptools]
+packages = ["vdf", "vdf.parsers"]
+
+[tool.setuptools.package-data]
+vdf = ["editions/*.json", "editions/*.txt", "locales/*.json", "static/**/*", "static/*"]

@@ -1,0 +1,34 @@
+name: Problème / Bug
+description: Quelque chose ne marche pas comme prévu.
+labels: [bug]
+body:
+  - type: textarea
+    id: quoi
+    attributes:
+      label: Ce qui se passe
+      description: Ce que vous faisiez, ce que vous attendiez, ce qui s'est passé.
+    validations: { required: true }
+  - type: dropdown
+    id: installation
+    attributes:
+      label: Installation
+      options: [Windows, Linux (paquet .deb/.rpm), Linux (installeur .sh), Raspberry Pi, Docker / Portainer / Podman, Autre]
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Paramètres → À propos.
+  - type: textarea
+    id: document
+    attributes:
+      label: Document concerné
+      description: >
+        Si une facture est mal lue, joignez une copie où vous avez masqué les noms, adresses et numéros de client.
+        Ne publiez jamais de document confidentiel.
+  - type: textarea
+    id: journal
+    attributes:
+      label: Messages techniques (facultatif)
+      description: Windows : %LOCALAPPDATA%\Tutarli\journal.txt ; Docker : docker logs tutarli
+      render: text

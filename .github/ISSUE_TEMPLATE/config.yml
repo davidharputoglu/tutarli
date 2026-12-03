@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Faille de sécurité / Security issue
+    url: https://github.com/davidharputoglu/tutarli/security/advisories/new
+    about: Signalez-la en privé, pas dans un ticket public (voir SECURITY.md).

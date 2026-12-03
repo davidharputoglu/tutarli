@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=@NAME@
+GenericName=Contrôle des devis et factures
+GenericName[en]=Quote and invoice checker
+GenericName[tr]=Teklif ve fatura denetimi
+Comment=Contrôle des factures fournisseurs par rapport aux prix négociés
+Comment[en]=Check supplier invoices against negotiated prices
+Comment[tr]=Tedarikçi faturalarını anlaşılan fiyatlarla karşılaştırın
+Exec=@APP@
+Icon=@APP@
+Terminal=false
+Categories=Office;Finance;
+Keywords=facture;devis;avoir;prix;chantier;OCR;invoice;fatura;

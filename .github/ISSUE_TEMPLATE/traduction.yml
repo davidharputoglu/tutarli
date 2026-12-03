@@ -1,0 +1,16 @@
+name: Traduction
+description: Une phrase mal traduite, ou une langue à ajouter.
+labels: [traduction]
+body:
+  - type: dropdown
+    id: langue
+    attributes:
+      label: Langue
+      options: [français, english, türkçe, العربية, español, português, italiano, azərbaycanca, қазақша, кыргызча, oʻzbekcha, татарча, ئۇيغۇرچە, türkmençe, autre]
+    validations: { required: true }
+  - type: textarea
+    id: texte
+    attributes:
+      label: Texte actuel et proposition
+      description: Copiez le texte affiché et votre proposition. Les textes sont dans backend/vdf/locales/<code>.json.
+    validations: { required: true }

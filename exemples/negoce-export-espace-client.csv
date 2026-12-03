@@ -1,0 +1,6 @@
+N° facture;Date;Chantier;Réf. article;Désignation;Qté;Unité;PU net HT;Montant HT
+26F0012401;06/11/2026;Les Tilleuls;220310;Ciment gris CEM II/B-LL 32,5 R sac 35 kg;20;SAC;7,85;157,00
+26F0012401;06/11/2026;Les Tilleuls;320014;Rail R48 3 m;40;U;2,52;100,80
+26F0012402;07/11/2026;Maison Martin - Marly;310230;Plaque de plâtre BA13 standard;30;U;6,97;209,10
+26F0012402;07/11/2026;Maison Martin - Marly;520399;Cornière d'angle alu 2,50 m;10;U;3,95;39,50
+;;;;Total HT;;;;506,40

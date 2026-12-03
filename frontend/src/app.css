@@ -1,0 +1,195 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later — Copyright (C) 2026 David HARPUTOGLU */
+/* Tutarlı — papier calque, encre ardoise, turquoise du logo,
+   couleurs de marquage chantier pour les statuts. */
+
+:root {
+  --calque: #f2f6f7;
+  --feuille: #ffffff;
+  --encre: #1c2a30;
+  --encre-2: #4a5a61;
+  --encre-3: #75868d;
+  --trait: #d5e0e3;
+  --trait-fort: #b3c4c9;
+  --turquoise: #0f7f8a;
+  --turquoise-fonce: #0a5f68;
+  --turquoise-clair: #7fdde9;
+  --turquoise-voile: #e2f5f7;
+
+  --ecart: #c42b26;
+  --ecart-voile: #fce8e6;
+  --manquant: #8a5a00;
+  --manquant-voile: #fdf0cc;
+  --ok: #24724a;
+  --ok-voile: #e1f3e8;
+  --verifier: #4352a3;
+  --verifier-voile: #e6e9f8;
+
+  --ombre: 0 1px 0 rgba(28, 42, 48, 0.06), 0 6px 18px -10px rgba(28, 42, 48, 0.25);
+  --r-s: 4px;
+  --r-m: 8px;
+
+  --f-texte: 'Barlow', system-ui, sans-serif;
+  --f-titre: 'Barlow Semi Condensed', 'Barlow', system-ui, sans-serif;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --calque: #12191c;
+  --feuille: #1a2327;
+  --encre: #e4ecee;
+  --encre-2: #a9b8bd;
+  --encre-3: #7c8d93;
+  --trait: #2c393e;
+  --trait-fort: #3d4d53;
+  --turquoise: #4cc3d1;
+  --turquoise-fonce: #7fdde9;
+  --turquoise-voile: #133238;
+  --ecart: #ff8a80;
+  --ecart-voile: #3a1c1b;
+  --manquant: #f2c55c;
+  --manquant-voile: #352a10;
+  --ok: #7fd3a1;
+  --ok-voile: #15301f;
+  --verifier: #a8b4ff;
+  --verifier-voile: #22284a;
+  --ombre: 0 1px 0 rgba(0, 0, 0, 0.3), 0 8px 22px -12px rgba(0, 0, 0, 0.7);
+  color-scheme: dark;
+}
+
+/* Édition privée : la couleur de son logo (brique) à la place du turquoise */
+:root[data-edition='prive'] {
+  --turquoise: #9a3412;
+  --turquoise-fonce: #7c2d12;
+  --turquoise-clair: #f3b38f;
+  --turquoise-voile: #fbece4;
+}
+:root[data-edition='prive'][data-theme='dark'] {
+  --turquoise: #f0a27c;
+  --turquoise-fonce: #f7c6aa;
+  --turquoise-voile: #3a2219;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--calque);
+  color: var(--encre);
+  font-family: var(--f-texte);
+  font-size: 15.5px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 { font-family: var(--f-titre); font-weight: 700; line-height: 1.15; margin: 0; letter-spacing: 0.005em; }
+h1 { font-size: 1.95rem; }
+h2 { font-size: 1.35rem; }
+h3 { font-size: 1.08rem; font-weight: 600; }
+p { margin: 0 0 0.6em; }
+a { color: var(--turquoise); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+a:hover { color: var(--turquoise-fonce); }
+small, .muted { color: var(--encre-3); }
+.muted-2 { color: var(--encre-2); }
+
+:focus-visible { outline: 2px solid var(--turquoise); outline-offset: 2px; border-radius: 2px; }
+
+/* ---------------------------------------------------------------- boutons & champs */
+
+button, .btn {
+  font: inherit;
+  font-weight: 600;
+  border: 1px solid var(--trait-fort);
+  background: var(--feuille);
+  color: var(--encre);
+  padding: 0.42rem 0.85rem;
+  border-radius: var(--r-s);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  text-decoration: none;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+button:hover, .btn:hover { border-color: var(--turquoise); color: var(--turquoise-fonce); }
+button.primary, .btn.primary { background: var(--turquoise); border-color: var(--turquoise); color: #fff; }
+:root[data-theme='dark'] button.primary, :root[data-theme='dark'] .btn.primary { color: #0b2226; }
+:root[data-edition='prive'][data-theme='dark'] button.primary,
+:root[data-edition='prive'][data-theme='dark'] .btn.primary { color: #2b130b; }
+button.primary:hover, .btn.primary:hover { background: var(--turquoise-fonce); border-color: var(--turquoise-fonce); color: #fff; }
+button.danger { color: var(--ecart); }
+button.danger:hover { border-color: var(--ecart); color: var(--ecart); }
+button.link { border: 0; background: none; padding: 0.15rem 0.3rem; color: var(--turquoise); font-weight: 600; }
+button.link:hover { text-decoration: underline; }
+button.small { padding: 0.22rem 0.55rem; font-size: 0.88rem; }
+button:disabled { opacity: 0.5; cursor: default; }
+
+input, select, textarea {
+  font: inherit;
+  color: var(--encre);
+  background: var(--feuille);
+  border: 1px solid var(--trait-fort);
+  border-radius: var(--r-s);
+  padding: 0.4rem 0.55rem;
+  min-width: 0;
+}
+input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color: var(--turquoise); }
+input:focus, select:focus, textarea:focus { border-color: var(--turquoise); outline: none; box-shadow: 0 0 0 3px var(--turquoise-voile); }
+input.num { text-align: end; width: 7.5rem; }
+label.field { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.9rem; color: var(--encre-2); font-weight: 500; }
+label.check { display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; }
+
+/* ---------------------------------------------------------------- surfaces */
+
+.sheet { background: var(--feuille); border: 1px solid var(--trait); border-radius: var(--r-m); box-shadow: var(--ombre); }
+.sheet.pad { padding: 1.1rem 1.25rem; }
+.row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+.row.end { justify-content: flex-end; }
+.spread { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; }
+.stack > * + * { margin-top: 1.1rem; }
+.grow { flex: 1; }
+
+.page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+.page-head p { margin: 0.3rem 0 0; color: var(--encre-2); max-width: 64ch; }
+
+/* ---------------------------------------------------------------- tableaux */
+
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 0.94rem; }
+th { text-align: start; font-weight: 600; color: var(--encre-2); font-size: 0.85rem; padding: 0.55rem 0.6rem; border-bottom: 1.5px solid var(--trait-fort); vertical-align: bottom; }
+td { padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--trait); vertical-align: top; }
+td.n, th.n { text-align: end; }
+td.n { white-space: nowrap; }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td { background: var(--turquoise-voile); }
+tbody tr:last-child td { border-bottom: 0; }
+
+/* ---------------------------------------------------------------- statuts (couleur + forme + texte) */
+
+.chip { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.82rem; font-weight: 600; padding: 0.1rem 0.5rem 0.1rem 0.4rem; border-radius: 999px; white-space: nowrap; }
+.chip .mk { font-size: 0.75rem; width: 1em; text-align: center; }
+.st-ok { color: var(--ok); background: var(--ok-voile); }
+.st-ecart, .st-ecarts { color: var(--ecart); background: var(--ecart-voile); }
+.st-manquant, .st-prix_manquants { color: var(--manquant); background: var(--manquant-voile); }
+.st-a_verifier { color: var(--verifier); background: var(--verifier-voile); }
+.st-ignore, .st-vide { color: var(--encre-3); background: var(--calque); }
+.st-conforme { color: var(--ok); background: var(--ok-voile); }
+
+.money-bad { color: var(--ecart); font-weight: 600; }
+.money-good { color: var(--ok); font-weight: 600; }
+
+.empty { padding: 2.2rem 1rem; text-align: center; color: var(--encre-2); }
+.empty h3 { margin-bottom: 0.35rem; color: var(--encre); }
+
+.notice { border-inline-start: 3px solid var(--manquant); background: var(--manquant-voile); padding: 0.55rem 0.8rem; border-radius: var(--r-s); font-size: 0.94rem; }
+.notice.info { border-color: var(--turquoise); background: var(--turquoise-voile); }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+
+/* ---------------------------------------------------------------- comptes : marques sur les documents */
+
+.chip.tag-private { background: var(--encre); color: var(--feuille); }
+.chip.tag-claim { background: var(--manquant-voile); color: var(--manquant); }
+.chip.tag-paid { background: var(--ok-voile); color: var(--ok); }

@@ -1,0 +1,12 @@
+# Dépendances de l'application (Windows, Linux, macOS, Raspberry Pi 3+ en ARM 32/64 bits)
+fastapi>=0.110
+uvicorn>=0.27
+python-multipart>=0.0.9
+itsdangerous>=2.1
+openpyxl>=3.1
+xlrd>=2.0
+pypdf>=4.0
+# OCR : préparation des photos (rotation, contraste) — facultatif mais recommandé
+Pillow>=10
+# OCR des PDF scannés sans poppler (Windows) — pas de version pour ARM 32 bits, poppler est utilisé à la place
+pypdfium2>=4; platform_machine != "armv7l" and platform_machine != "armv6l"

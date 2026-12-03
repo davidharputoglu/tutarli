@@ -1,0 +1,10 @@
+name: Idée / amélioration
+description: Une fonction utile pour vérifier les devis et factures.
+labels: [idée]
+body:
+  - type: textarea
+    id: besoin
+    attributes:
+      label: Le besoin
+      description: Dans quelle situation (chantier, fournisseur, comptabilité…) et ce qui vous ferait gagner du temps.
+    validations: { required: true }

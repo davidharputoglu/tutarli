@@ -1,0 +1,189 @@
+%PDF-1.3
+%‚„œ”
+1 0 obj
+<<
+/PageMode /UseNone
+/Pages 2 0 R
+/Type /Catalog
+/Names 11 0 R
+>>
+endobj
+2 0 obj
+<<
+/Count 1
+/Kids [ 3 0 R ]
+/Type /Pages
+>>
+endobj
+3 0 obj
+<<
+/Contents 4 0 R
+/MediaBox [ 0 0 595.2756 841.8898 ]
+/Parent 2 0 R
+/Resources <<
+/Font 5 0 R
+/ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>>
+/Rotate 0
+/Trans <<
+>>
+/Type /Page
+>>
+endobj
+4 0 obj
+<<
+/Filter [ /ASCII85Decode /FlateDecode ]
+/Length 806
+>>
+stream
+GasbY?#Q2d'Sc)R/)Hb0+(E/H`gGOY6FKho3b#+(l4%HA`^GWIOoG=d<&G08W&ItSpH7X63>PF&&CCFP\-K/OAkNKRTUnH[c(W^Ee5cO?Jb&fRYiY[DI78)Vc_n49^4b5#9+q1o_[)/K:([^\b#UfWrtXfPe@.@^L#3Q#M<K4tib"HE$?K&+E*%;4-\P<R#KAkWdP-`W6t,UG\rYk*FbJj+<3,,b,6N)bQEDgZ/KHQ*`A.^!Sjc0kQloK8N%jdm'$p0h8"l^`1BZ3Lce(\6QC*<H)'uVLGtHHoE,D&JY0*W\*(bIiIWZU,a[TieW)dVAVD-8)p>EIQfuE'EU1p\!LcMah8ah6@JLp9*)r(SL@[1a@8*]hNU?mp*^Sd/,#V!-K%o;<aF8>68Em`/)YM(j&>901,CE,+Fs(].q6[1R`DTI*U8T&TcO/LR%P7>rC\[Od@Z=6LF8d!_BK5c3Og7i<O;iNHboE%-qVGKT.A*+NifhJ`R99:#]?+b8gZ)r3%(->?kM2g^-B4;a)DJC&8:,%TfM,e4l_ZE"mlht1XPJZ+D5e((.bb]7!G*_gf\u;&1:F0>ij08_5"T(>;B"9lB:3B^0-<+>/AVQ5jE4jhB!IELHOB^M2OKCq\Z9JQZ?0bA>iKLDbWOm>`CB/R]ok[Z.2)6d]+.D#b4<<Bg5G;/^j\p?qi7(cXF3J[cKNp*DOS^b703=52Xu3j@rL_I7_ib.SB^8NN[\u\<U:5m$[lM(%OEB8Wa1G4g:u):_"GX,D/,l8p$HF?<!q3DQoLahdI(dJmUr@F>Y5SMDMZ+=~>
+endstream
+endobj
+5 0 obj
+<<
+/F1 6 0 R
+/F2 7 0 R
+>>
+endobj
+6 0 obj
+<<
+/BaseFont /Helvetica
+/Encoding /WinAnsiEncoding
+/Name /F1
+/Subtype /Type1
+/Type /Font
+>>
+endobj
+7 0 obj
+<<
+/BaseFont /Helvetica-Bold
+/Encoding /WinAnsiEncoding
+/Name /F2
+/Subtype /Type1
+/Type /Font
+>>
+endobj
+8 0 obj
+<<
+/Author (anonymous)
+/CreationDate (D\07220261122221113\05300\04700\047)
+/Creator (anonymous)
+/Keywords ()
+/ModDate (D\07220261122221113\05300\04700\047)
+/Producer (ReportLab PDF Library \055 \050opensource\051)
+/Subject (unspecified)
+/Title (untitled)
+/Trapped /False
+>>
+endobj
+9 0 obj
+<<
+/Type /EmbeddedFile
+/Length 4384
+>>
+stream
+<?xml version="1.0" encoding="UTF-8"?>
+<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
+  xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"
+  xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
+  <rsm:ExchangedDocument>
+    <ram:ID>FA2026-10777</ram:ID><ram:TypeCode>380</ram:TypeCode>
+    <ram:IssueDateTime><udt:DateTimeString format="102">20261028</udt:DateTimeString></ram:IssueDateTime>
+  </rsm:ExchangedDocument>
+  <rsm:SupplyChainTradeTransaction>
+    <ram:IncludedSupplyChainTradeLineItem>
+      <ram:AssociatedDocumentLineDocument><ram:LineID>1</ram:LineID></ram:AssociatedDocumentLineDocument>
+      <ram:SpecifiedTradeProduct><ram:SellerAssignedID>101122</ram:SellerAssignedID><ram:Name>Sable 0/4 lav√© big bag 1 T</ram:Name></ram:SpecifiedTradeProduct>
+      <ram:SpecifiedLineTradeAgreement>
+        <ram:NetPriceProductTradePrice><ram:ChargeAmount>62.0000</ram:ChargeAmount></ram:NetPriceProductTradePrice>
+      </ram:SpecifiedLineTradeAgreement>
+      <ram:SpecifiedLineTradeDelivery><ram:BilledQuantity unitCode="H87">3</ram:BilledQuantity></ram:SpecifiedLineTradeDelivery>
+      <ram:SpecifiedLineTradeSettlement>
+        <ram:SpecifiedTradeSettlementLineMonetarySummation><ram:LineTotalAmount>186.00</ram:LineTotalAmount></ram:SpecifiedTradeSettlementLineMonetarySummation>
+      </ram:SpecifiedLineTradeSettlement>
+    </ram:IncludedSupplyChainTradeLineItem>
+    <ram:IncludedSupplyChainTradeLineItem>
+      <ram:AssociatedDocumentLineDocument><ram:LineID>2</ram:LineID></ram:AssociatedDocumentLineDocument>
+      <ram:SpecifiedTradeProduct><ram:SellerAssignedID>104890</ram:SellerAssignedID><ram:Name>Laine de verre 100 mm R2,5 rouleau</ram:Name></ram:SpecifiedTradeProduct>
+      <ram:SpecifiedLineTradeAgreement>
+        <ram:NetPriceProductTradePrice><ram:ChargeAmount>4.4500</ram:ChargeAmount></ram:NetPriceProductTradePrice>
+      </ram:SpecifiedLineTradeAgreement>
+      <ram:SpecifiedLineTradeDelivery><ram:BilledQuantity unitCode="MTK">120</ram:BilledQuantity></ram:SpecifiedLineTradeDelivery>
+      <ram:SpecifiedLineTradeSettlement>
+        <ram:SpecifiedTradeSettlementLineMonetarySummation><ram:LineTotalAmount>534.00</ram:LineTotalAmount></ram:SpecifiedTradeSettlementLineMonetarySummation>
+      </ram:SpecifiedLineTradeSettlement>
+    </ram:IncludedSupplyChainTradeLineItem>
+    <ram:IncludedSupplyChainTradeLineItem>
+      <ram:AssociatedDocumentLineDocument><ram:LineID>3</ram:LineID></ram:AssociatedDocumentLineDocument>
+      <ram:SpecifiedTradeProduct><ram:SellerAssignedID>103455</ram:SellerAssignedID><ram:Name>Rail R48 longueur 3 m</ram:Name></ram:SpecifiedTradeProduct>
+      <ram:SpecifiedLineTradeAgreement>
+        <ram:NetPriceProductTradePrice><ram:ChargeAmount>2.3800</ram:ChargeAmount></ram:NetPriceProductTradePrice>
+      </ram:SpecifiedLineTradeAgreement>
+      <ram:SpecifiedLineTradeDelivery><ram:BilledQuantity unitCode="H87">40</ram:BilledQuantity></ram:SpecifiedLineTradeDelivery>
+      <ram:SpecifiedLineTradeSettlement>
+        <ram:SpecifiedTradeSettlementLineMonetarySummation><ram:LineTotalAmount>95.20</ram:LineTotalAmount></ram:SpecifiedTradeSettlementLineMonetarySummation>
+      </ram:SpecifiedLineTradeSettlement>
+    </ram:IncludedSupplyChainTradeLineItem>
+    <ram:ApplicableHeaderTradeAgreement>
+      <ram:SellerTradeParty><ram:Name>NEGOCE DEMO MATERIAUX</ram:Name>
+        <ram:SpecifiedLegalOrganization><ram:ID schemeID="0009">12345678900011</ram:ID></ram:SpecifiedLegalOrganization>
+      </ram:SellerTradeParty>
+      <ram:BuyerTradeParty><ram:Name>NOBLE DEMO CONSTRUCTION</ram:Name></ram:BuyerTradeParty>
+      <ram:SpecifiedProcuringProject><ram:ID>CH-002</ram:ID><ram:Name>RENOVATION RUE DES JARDINS METZ</ram:Name></ram:SpecifiedProcuringProject>
+    </ram:ApplicableHeaderTradeAgreement>
+    <ram:ApplicableHeaderTradeDelivery/>
+    <ram:ApplicableHeaderTradeSettlement>
+      <ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>
+      <ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+        <ram:LineTotalAmount>815.20</ram:LineTotalAmount>
+        <ram:TaxBasisTotalAmount>815.20</ram:TaxBasisTotalAmount>
+      </ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+    </ram:ApplicableHeaderTradeSettlement>
+  </rsm:SupplyChainTradeTransaction>
+</rsm:CrossIndustryInvoice>
+endstream
+endobj
+10 0 obj
+<<
+/Type /Filespec
+/F (factur\055x\056xml)
+/EF <<
+/F 9 0 R
+>>
+>>
+endobj
+11 0 obj
+<<
+/EmbeddedFiles 12 0 R
+>>
+endobj
+12 0 obj
+<<
+/Names [ (factur\055x\056xml) 10 0 R ]
+>>
+endobj
+xref
+0 13
+0000000000 65535 f 
+0000000015 00000 n 
+0000000097 00000 n 
+0000000156 00000 n 
+0000000355 00000 n 
+0000001252 00000 n 
+0000001293 00000 n 
+0000001400 00000 n 
+0000001512 00000 n 
+0000001801 00000 n 
+0000006257 00000 n 
+0000006338 00000 n 
+0000006382 00000 n 
+trailer
+<<
+/Size 13
+/Root 1 0 R
+/Info 8 0 R
+/ID [ <d2a65aadae29061c44464fbf823dca58> <d2a65aadae29061c44464fbf823dca58> ]
+>>
+startxref
+6443
+%%EOF

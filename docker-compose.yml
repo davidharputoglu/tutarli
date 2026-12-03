@@ -1,0 +1,40 @@
+# Docker Compose — fonctionne aussi dans Portainer (Stacks → Add stack) et avec Podman (podman-compose up -d).
+#
+# Réglages (fichier .env à côté, ou variables d'environnement de la stack Portainer) :
+#   VDF_PORT          port d'accès depuis le réseau (défaut 8470)        → http://IP-du-serveur:8470
+#   VDF_EDITION       public (Tutarlı, défaut) ou prive (édition privée)
+#   VDF_NOM           nom du conteneur et de l'image : tutarli (défaut) ; pour l'édition privée, son nom technique
+#   VDF_LANG          langue de l'application par défaut (fr, en, tr, ar, es, pt, it, az, kk, ky, uz, tt, ug, tk)
+#   VDF_OCR_LANGS     langues de lecture des factures au premier lancement (ex. fra,tur,eng,ara)
+#   VDF_SURVEILLANCE  dossier de l'hôte surveillé (scanner réseau, partage) : les factures déposées dedans sont
+#                     importées toutes seules (défaut ./surveillance ; dans Portainer, mettez un chemin complet)
+#
+# Comptes : à la première ouverture, l'application demande de créer l'administrateur. Depuis un autre appareil que
+# le serveur, elle demande aussi le code d'installation, affiché dans le journal du conteneur :
+#     docker logs tutarli        (ou Portainer → Containers → Logs ; avec VDF_NOM, ce nom-là)
+# et écrit dans le volume des données (code-installation.txt).
+# Administrateur oublié :  docker exec tutarli python -m vdf --reinitialiser-admin
+
+services:
+  application:
+    build:
+      context: .
+      args:
+        EDITION: ${VDF_EDITION:-public}
+    image: ${VDF_NOM:-tutarli}:0.1
+    container_name: ${VDF_NOM:-tutarli}
+    ports:
+      - "${VDF_PORT:-8470}:8470"
+    environment:
+      VDF_EDITION: ${VDF_EDITION:-public}
+      VDF_LANG: ${VDF_LANG:-fr}
+      VDF_OCR_LANGS: ${VDF_OCR_LANGS:-fra,tur,eng}
+      VDF_WATCH_DIR: /surveillance
+      TZ: Europe/Paris
+    volumes:
+      - vdf-data:/data
+      - ${VDF_SURVEILLANCE:-./surveillance}:/surveillance
+    restart: unless-stopped
+
+volumes:
+  vdf-data:
