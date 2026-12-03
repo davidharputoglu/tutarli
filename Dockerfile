@@ -15,7 +15,7 @@ COPY backend/vdf/locales /src/backend/vdf/locales
 RUN npm run build
 
 # ---- application
-FROM python:3.11-slim-bookworm
+FROM python:3.15-slim-bookworm
 ARG TARGETARCH
 ARG TARGETVARIANT
 ARG EDITION=public
