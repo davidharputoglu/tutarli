@@ -8,7 +8,7 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
       - name: Moteur OCR et langues de test
@@ -22,7 +22,7 @@ jobs:
   interface:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: cd frontend && npm ci && npm run build
@@ -30,7 +30,7 @@ jobs:
   installeurs:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Scripts shell (shellcheck)
         run: shellcheck -S warning scripts/*.sh packaging/linux/*.sh packaging/linux/postinst packaging/linux/prerm packaging/linux/postrm
       - name: Textes de l'installeur Windows à jour (packaging/windows/messages.iss)
@@ -42,7 +42,7 @@ jobs:
     # compile l'installeur avec un programme factice : vérifie le script Inno Setup (pages, textes, code Pascal)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
       - shell: pwsh
