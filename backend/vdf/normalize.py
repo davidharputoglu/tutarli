@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
+from contextvars import ContextVar
+from functools import lru_cache
 from datetime import date, datetime
 
 # ---------------------------------------------------------------- texte
@@ -60,24 +62,30 @@ _BUILDING = [
     (re.compile(r"\bPLACO(?:PLATRE)?S?\b"), "PLAQUE PLATRE"),
     (re.compile(r"\bFERS?\b(?= (?:A )?BETON\b)"), "FER"),
 ]
-_SYNONYMS = list(_BUILDING)  # règles en service ; remplacées par configure() selon les réglages
+# règles en service : celles de l'entreprise ouverte (une par requête), réglées par configure()
+_RULES: ContextVar[tuple | None] = ContextVar("vdf_mots_equivalents", default=None)
+_DEFAULT_RULES = tuple(_BUILDING)
 
 
-def configure(activity: str | None, equivalences: str | None) -> None:
-    """Mots équivalents en service : ceux du bâtiment pour l'activité « Bâtiment », plus ceux réglés à la main
-    (une ligne par groupe : « pdt = pomme de terre », « agglo = parpaing = bloc béton »). Le premier mot de chaque
-    ligne sert de forme commune."""
-    global _SYNONYMS
+@lru_cache(maxsize=64)
+def _rules(activity: str | None, equivalences: str | None) -> tuple:
     rules = list(_BUILDING) if activity == "batiment" else []
     for line in (equivalences or "").splitlines():
         words = [norm_text(w) for w in line.split("=")]
         words = [w for w in words if w]
         if len(words) < 2:
             continue
-        for w in sorted(words[1:], key=len, reverse=True):
+        for w in sorted(set(words[1:]), key=len, reverse=True):
             if w != words[0]:
                 rules.append((re.compile(rf"\b{re.escape(w)}\b"), words[0]))
-    _SYNONYMS = rules
+    return tuple(rules)
+
+
+def configure(activity: str | None, equivalences: str | None) -> None:
+    """Mots équivalents en service : ceux du bâtiment pour l'activité « Bâtiment », plus ceux réglés à la main
+    (une ligne par groupe : « pdt = pomme de terre », « agglo = parpaing = bloc béton »). Le premier mot de chaque
+    ligne sert de forme commune. Vaut pour la requête (ou le fil) en cours : chaque entreprise a les siens."""
+    _RULES.set(_rules(activity, equivalences or ""))
 _DIMS = re.compile(r"(?<![.\d])\b\d+(?:X\d+)+\b(?!\.)")
 _STOP = {"DE", "D", "DU", "DES", "LA", "LE", "LES", "L", "A", "AU", "AUX", "EN", "ET", "POUR", "AVEC", "SUR"}
 
@@ -86,7 +94,8 @@ def match_form(desig_norm: str) -> str:
     """Forme de comparaison d'une désignation déjà normalisée (norm_text) : synonymes du métier, mots vides
     retirés, dimensions et mesures collées (« 2500 X 1200 MM » -> « 2500X1200 », « 1 T » -> « 1T »)."""
     s = f" {desig_norm} "
-    for rx, rep in _SYNONYMS:
+    rules = _RULES.get()
+    for rx, rep in (_DEFAULT_RULES if rules is None else rules):
         s = rx.sub(rep, s)
     # poids et volumes dans une même unité, avant de retirer « L » des mots vides : « 0,33 L » (lu « 0 33 L »),
     # « 33 cl » et « 330 ml » -> « 0.33L » ; « 500 g » et « 0,5 kg » -> « 0.5KG »

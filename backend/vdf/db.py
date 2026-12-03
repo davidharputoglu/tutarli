@@ -1,13 +1,22 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 David HARPUTOGLU
-"""Base SQLite : schéma et accès."""
+"""Base SQLite : schéma et accès.
+
+Plusieurs entreprises : chacune a sa propre base (fournisseurs, prix, documents, réglages), jamais mélangée
+avec celle d'une autre. La base principale (vdf.sqlite3) garde les comptes, le journal et la liste des
+entreprises ; c'est aussi celle de l'entreprise n° 1. Les autres sont dans le dossier « entreprises ».
+L'entreprise ouverte est dans CURRENT (une par requête, ou par tour du fil d'arrière-plan) ; depuis la base
+d'une autre entreprise, les comptes restent lisibles (base principale attachée sous le nom « compte »).
+"""
 
 from __future__ import annotations
 
 import os
 import sqlite3
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime
+from pathlib import Path
 
 from . import config
 
@@ -91,6 +100,27 @@ CREATE TABLE IF NOT EXISTS settings (
     value TEXT
 );
 
+
+-- rapprochements confirmés à la main : telle désignation de ce fournisseur = tel article de sa liste de prix
+CREATE TABLE IF NOT EXISTS match_memory (
+    supplier_id INTEGER NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE,
+    desig_norm  TEXT NOT NULL,
+    item_key    TEXT NOT NULL,          -- R:<code article> ou D:<désignation> de l'article de la liste
+    created_at  TEXT NOT NULL,
+    PRIMARY KEY (supplier_id, desig_norm)
+);
+
+-- import automatique : messages déjà relevés (Message-ID), pour ne jamais les importer deux fois
+CREATE TABLE IF NOT EXISTS auto_seen (
+    source TEXT NOT NULL,
+    key    TEXT NOT NULL,
+    at     TEXT NOT NULL,
+    PRIMARY KEY (source, key)
+);
+"""
+
+# base principale : comptes, journal, entreprises (en plus des données de l'entreprise n° 1)
+ACCOUNT_SCHEMA = """
 -- comptes de l'application (voir auth.py)
 CREATE TABLE IF NOT EXISTS users (
     id              INTEGER PRIMARY KEY,
@@ -116,6 +146,7 @@ CREATE TABLE IF NOT EXISTS users (
     last_login      TEXT
 );
 
+
 -- documents confidentiels : personnes autorisées en plus de l'auteur et des administrateurs
 CREATE TABLE IF NOT EXISTS doc_access (
     document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
@@ -137,23 +168,39 @@ CREATE TABLE IF NOT EXISTS audit (
 );
 CREATE INDEX IF NOT EXISTS ix_audit_at ON audit(at);
 
--- rapprochements confirmés à la main : telle désignation de ce fournisseur = tel article de sa liste de prix
-CREATE TABLE IF NOT EXISTS match_memory (
-    supplier_id INTEGER NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE,
-    desig_norm  TEXT NOT NULL,
-    item_key    TEXT NOT NULL,          -- R:<code article> ou D:<désignation> de l'article de la liste
+-- entreprises : la n° 1 utilise la base principale, les autres leur propre base
+CREATE TABLE IF NOT EXISTS companies (
+    id          INTEGER PRIMARY KEY,
+    name        TEXT NOT NULL DEFAULT '',
+    siret       TEXT,                  -- SIRET ou SIREN, pour reconnaître l'entreprise sur les factures
+    aliases     TEXT,                  -- autres noms écrits sur les factures, séparés par des virgules
+    position    INTEGER NOT NULL DEFAULT 0,
     created_at  TEXT NOT NULL,
-    PRIMARY KEY (supplier_id, desig_norm)
+    deleted_at  TEXT
 );
 
--- import automatique : messages déjà relevés (Message-ID), pour ne jamais les importer deux fois
-CREATE TABLE IF NOT EXISTS auto_seen (
-    source TEXT NOT NULL,
-    key    TEXT NOT NULL,
-    at     TEXT NOT NULL,
-    PRIMARY KEY (source, key)
+-- entreprises de chaque compte (les administrateurs les voient toutes), avec ses chantiers et fournisseurs
+CREATE TABLE IF NOT EXISTS user_companies (
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    company_id  INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    chantiers   TEXT,                  -- JSON : chantiers autorisés dans cette entreprise (NULL = tous)
+    suppliers   TEXT,                  -- JSON : fournisseurs autorisés dans cette entreprise (NULL = tous)
+    PRIMARY KEY (user_id, company_id)
 );
 """
+
+# base d'une autre entreprise : les comptes sont dans la base principale (pas de lien direct possible)
+COMPANY_ACCESS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS doc_access (
+    document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    user_id     INTEGER NOT NULL,
+    PRIMARY KEY (document_id, user_id)
+);
+"""
+
+MAIN = 1   # entreprise de la base principale
+CURRENT: ContextVar[int | None] = ContextVar("vdf_entreprise", default=None)
+_UNSET = object()
 
 DEFAULT_SETTINGS = {
     "tolerance_abs": "0.01",   # écart toléré par unité, en euros
@@ -181,18 +228,46 @@ def now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
-def connect() -> sqlite3.Connection:
+def company_id(company=_UNSET) -> int:
+    cid = CURRENT.get() if company is _UNSET else company
+    return int(cid) if cid else MAIN
+
+
+def company_db(cid: int | None) -> Path:
+    """Fichier de la base d'une entreprise."""
+    cid = int(cid or MAIN)
+    return config.DB_PATH if cid == MAIN else config.DATA_DIR / "entreprises" / f"{cid}.sqlite3"
+
+
+def connect(company=_UNSET) -> sqlite3.Connection:
+    """Base de l'entreprise ouverte (ou de `company`) ; company=MAIN : base principale (comptes)."""
     config.ensure_dirs()
-    con = sqlite3.connect(config.DB_PATH, timeout=30)
+    cid = company_id(company)
+    path = company_db(cid)
+    if cid != MAIN:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path, timeout=30)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     con.execute("PRAGMA journal_mode = WAL")
+    if cid != MAIN:
+        con.execute("ATTACH DATABASE ? AS compte", (str(config.DB_PATH),))
     return con
 
 
 @contextmanager
-def session():
-    con = connect()
+def use(cid: int | None):
+    """Ouvre une entreprise le temps d'un bloc (fil d'arrière-plan, essais)."""
+    token = CURRENT.set(int(cid) if cid else MAIN)
+    try:
+        yield
+    finally:
+        CURRENT.reset(token)
+
+
+@contextmanager
+def session(company=_UNSET):
+    con = connect(company)
     try:
         yield con
         con.commit()
@@ -203,6 +278,7 @@ def session():
         con.close()
 
 
+ACCOUNT_TABLES = {"users", "audit"}
 MIGRATIONS = {  # colonnes ajoutées après la première version
     "documents": {"raw_text": "TEXT", "ocr_conf": "REAL", "currency": "TEXT",
                   "confidential": "INTEGER NOT NULL DEFAULT 0",  # visible seulement des personnes choisies
@@ -216,47 +292,88 @@ MIGRATIONS = {  # colonnes ajoutées après la première version
                   "address": "TEXT"},      # adresse postale (courrier de réclamation)
     "users": {"email": "TEXT",             # adresse du résumé périodique
               "digest": "TEXT",            # résumé par mail : '' | daily | weekly
-              "digest_last": "TEXT"},      # dernier résumé envoyé (ou date d'abonnement)
+              "digest_last": "TEXT",       # dernier résumé envoyé (ou date d'abonnement)
+              "all_companies_view": "INTEGER NOT NULL DEFAULT 0"},  # afficher « Toutes les entreprises »
+    "audit": {"company_id": "INTEGER"},    # entreprise ouverte au moment de l'action
     "doc_lines": {"ocr_conf": "REAL"},
 }
 
 
+def _migrate(con: sqlite3.Connection, tables) -> None:
+    for table in tables:
+        have = {r[1] for r in con.execute(f"PRAGMA main.table_info({table})")}
+        for col, typ in MIGRATIONS[table].items():
+            if col not in have:
+                con.execute(f"ALTER TABLE main.{table} ADD COLUMN {col} {typ}")
+
+
+def _init_data(con: sqlite3.Connection) -> None:
+    """Données d'une entreprise : colonnes ajoutées, réglages par défaut, normalisation à jour."""
+    _migrate(con, [t for t in MIGRATIONS if t not in ACCOUNT_TABLES])
+    # base d'avant le réglage « Activité » qui a déjà des chantiers : c'est le bâtiment
+    if not con.execute("SELECT 1 FROM main.settings WHERE key = 'activity'").fetchone() and con.execute(
+            "SELECT 1 FROM main.documents WHERE chantier_norm IS NOT NULL AND chantier_norm != '' LIMIT 1").fetchone():
+        con.execute("INSERT INTO main.settings(key, value) VALUES ('activity', 'batiment')")
+    for k, v in DEFAULT_SETTINGS.items():
+        con.execute("INSERT OR IGNORE INTO main.settings(key, value) VALUES (?, ?)", (k, v))
+    cur = con.execute("SELECT value FROM main.settings WHERE key = 'norm_version'").fetchone()
+    if not cur or cur[0] != NORM_VERSION:
+        _renormalize(con)
+        con.execute("INSERT OR REPLACE INTO main.settings(key, value) VALUES ('norm_version', ?)", (NORM_VERSION,))
+
+
 def init_db() -> None:
-    with session() as con:
-        con.executescript(SCHEMA)
-        for table, cols in MIGRATIONS.items():
-            have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
-            for col, typ in cols.items():
-                if col not in have:
-                    con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
-        # base d'avant le réglage « Activité » qui a déjà des chantiers : c'est le bâtiment
-        if not con.execute("SELECT 1 FROM settings WHERE key = 'activity'").fetchone() and con.execute(
-                "SELECT 1 FROM documents WHERE chantier_norm IS NOT NULL AND chantier_norm != '' LIMIT 1").fetchone():
-            con.execute("INSERT INTO settings(key, value) VALUES ('activity', 'batiment')")
-        for k, v in DEFAULT_SETTINGS.items():
-            con.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (k, v))
-        cur = con.execute("SELECT value FROM settings WHERE key = 'norm_version'").fetchone()
-        if not cur or cur[0] != NORM_VERSION:
-            _renormalize(con)
-            con.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('norm_version', ?)", (NORM_VERSION,))
+    with session(MAIN) as con:
+        con.executescript(SCHEMA + ACCOUNT_SCHEMA)
+        _migrate(con, ACCOUNT_TABLES)
+        _init_data(con)
+        if not con.execute("SELECT 1 FROM companies WHERE id = ?", (MAIN,)).fetchone():
+            name = con.execute("SELECT value FROM settings WHERE key = 'company_name'").fetchone()
+            con.execute("INSERT INTO companies(id, name, position, created_at) VALUES (?, ?, 0, ?)",
+                        (MAIN, (name[0] if name else "") or "", now()))
+        # comptes d'avant les entreprises multiples : ils gardent leurs chantiers et fournisseurs dans la n° 1
+        for u in con.execute("""SELECT id, chantiers, suppliers FROM users WHERE is_admin = 0 AND id NOT IN
+                                (SELECT user_id FROM user_companies)""").fetchall():
+            con.execute("INSERT INTO user_companies(user_id, company_id, chantiers, suppliers) VALUES (?, ?, ?, ?)",
+                        (u[0], MAIN, u[1], u[2]))
+        others = [r[0] for r in con.execute("SELECT id FROM companies WHERE id != ? AND deleted_at IS NULL", (MAIN,))]
+    for cid in others:
+        init_company(cid)
+
+
+def init_company(cid: int) -> None:
+    """Base d'une autre entreprise que la n° 1 (créée si besoin)."""
+    with session(cid) as con:
+        con.executescript(SCHEMA + COMPANY_ACCESS_SCHEMA)
+        _init_data(con)
+
+
+def company_ids(con: sqlite3.Connection | None = None) -> list[int]:
+    """Entreprises existantes, dans l'ordre d'affichage."""
+    q = "SELECT id FROM companies WHERE deleted_at IS NULL ORDER BY position, id"
+    if con is not None:
+        return [r[0] for r in con.execute(q)]
+    with session(MAIN) as c:
+        return [r[0] for r in c.execute(q)]
 
 
 def _renormalize(con: sqlite3.Connection) -> None:
     """Recalcule les formes normalisées (après une évolution de la normalisation)."""
     from .normalize import norm_ref, norm_text, norm_unit
 
-    for r in con.execute("SELECT id, reference, designation, unit FROM price_items").fetchall():
-        con.execute("UPDATE price_items SET ref_norm=?, desig_norm=?, unit_norm=? WHERE id=?",
+    for r in con.execute("SELECT id, reference, designation, unit FROM main.price_items").fetchall():
+        con.execute("UPDATE main.price_items SET ref_norm=?, desig_norm=?, unit_norm=? WHERE id=?",
                     (norm_ref(r[1]), norm_text(r[2]), norm_unit(r[3]), r[0]))
-    for r in con.execute("SELECT id, name FROM suppliers").fetchall():
-        con.execute("UPDATE suppliers SET name_norm=? WHERE id=?", (norm_text(r[1]), r[0]))
-    for r in con.execute("SELECT id, chantier FROM documents").fetchall():
-        con.execute("UPDATE documents SET chantier_norm=? WHERE id=?", (norm_text(r[1]) or None, r[0]))
+    for r in con.execute("SELECT id, name FROM main.suppliers").fetchall():
+        con.execute("UPDATE main.suppliers SET name_norm=? WHERE id=?", (norm_text(r[1]), r[0]))
+    for r in con.execute("SELECT id, chantier FROM main.documents").fetchall():
+        con.execute("UPDATE main.documents SET chantier_norm=? WHERE id=?", (norm_text(r[1]) or None, r[0]))
 
 
 def get_settings(con: sqlite3.Connection) -> dict:
+    """Réglages de l'entreprise de cette connexion."""
     s = dict(DEFAULT_SETTINGS)
-    s.update({r["key"]: r["value"] for r in con.execute("SELECT key, value FROM settings")})
+    s.update({r["key"]: r["value"] for r in con.execute("SELECT key, value FROM main.settings")})
     return s
 
 

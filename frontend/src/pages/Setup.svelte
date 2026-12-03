@@ -14,6 +14,7 @@
   const reset = $derived(app.info?.setup_reset);
   const needsCode = $derived(app.info?.setup_needs_code);
   let activity = $state(app.info?.activity || 'autre');
+  let companyName = $state('');
 
   async function submit(e) {
     e.preventDefault();
@@ -22,7 +23,7 @@
     busy = true;
     try {
       const r = await api.post('/api/setup', {
-        ...f, expires_at: f.expires_at || null, lang: i18n.lang, ...(reset ? {} : { activity }),
+        ...f, expires_at: f.expires_at || null, lang: i18n.lang, ...(reset ? {} : { activity, company_name: companyName }),
       });
       if (r.logged_in) ondone?.(r);
       else created = r;
@@ -52,6 +53,10 @@
     <label class="field">{t('login.password')}<input type="password" bind:value={f.password} autocomplete="new-password" minlength="8" required /><small>{t('account.pw_rule')}</small></label>
     <label class="field">{t('account.pw_confirm')}<input type="password" bind:value={f.confirm} autocomplete="new-password" required /></label>
     {#if !reset}
+      <label class="field">{t('co.setup_name')}
+        <input bind:value={companyName} autocomplete="organization" maxlength="120" />
+        <small>{t('co.setup_name_help')}</small>
+      </label>
       <fieldset class="activity">
         <legend>{t('act.ask_title')}</legend>
         <p class="help">{t('act.ask_help')}</p>

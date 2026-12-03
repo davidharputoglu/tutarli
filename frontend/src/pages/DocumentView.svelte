@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later — Copyright (C) 2026 David HARPUTOGLU -->
 <script>
   import { onMount } from 'svelte';
-  import { api, xlsx } from '../lib/api.js';
+  import { api, xlsx, withCompany } from '../lib/api.js';
   import { app, toast, go, can } from '../lib/store.svelte.js';
   import { money, money4, num, date, signedMoney, signedMoney4, docType, sourceFormat, paidPrice, parseNum, inputNum, CURRENCIES } from '../lib/format.js';
   import { t, tm, ocrLangName } from '../lib/i18n.svelte.js';
@@ -9,6 +9,7 @@
   import ItemPicker from '../components/ItemPicker.svelte';
   import Modal from '../components/Modal.svelte';
   import ClaimModal from '../components/ClaimModal.svelte';
+  import OtherCompanyAlert from '../components/OtherCompanyAlert.svelte';
   import { shrinkPhoto, isImageName } from '../lib/photo.js';
 
   let { id, onchange } = $props();
@@ -74,7 +75,7 @@
   const pageName = $derived(doc?.page_names?.[page - 1] ?? doc?.file_name ?? '');
   const isImage = $derived(isImageName(pageName));
   const isPdf = $derived(/\.pdf$/i.test(pageName));
-  const fileUrl = $derived(`/api/documents/${id}/fichier${page > 1 ? '?page=' + page : ''}`);
+  const fileUrl = $derived(withCompany(`/api/documents/${id}/fichier${page > 1 ? '?page=' + page : ''}`));
   async function addPage(file) {
     if (!file) return;
     addingPage = true;
@@ -94,6 +95,11 @@
   const cur = $derived(doc?.currency || 'EUR');
   const FILTERS = ['tous', 'ecart', 'manquant', 'a_verifier', 'ok', 'ignore'];
   // avertissement OCR : codes de langues -> noms dans la langue de l'interface
+  // adressé à une autre entreprise de l'application : bandeau rouge, avec de quoi le déplacer
+  const otherWarn = $derived(doc?.warnings.find((w) => w?.k === 'w.other_company') ?? null);
+  const otherWarnings = $derived(doc ? doc.warnings.filter((w) => w?.k !== 'w.other_company') : []);
+  const canMoveTo = (cid) => !!cid && (app.me?.companies ?? []).includes(cid) && can('docs.import') && can('docs.delete');
+  let moving = $state(false);
   const warnText = (w) => (w && w.k === 'w.ocr' ? t('w.ocr', { langs: (w.langs || '').split('+').filter(Boolean).map((c) => ocrLangName(c)).join(', ') || '—' }) : tm(w));
   const count = (k) => (k === 'tous' ? doc.lines.length : doc.lines.filter((l) => l.status === k).length);
   const shown = $derived(doc ? (filter === 'tous' ? doc.lines : doc.lines.filter((l) => l.status === filter)) : []);
@@ -240,9 +246,20 @@
     <ClaimModal documents={[doc.id]} onclose={() => (claiming = false)} ondone={() => { load(); onchange?.(); }} />
   {/if}
 
-  {#if doc.warnings.length}
+  {#if otherWarn}
+    <div class="wrong-co" role="alert">
+      <strong>{warnText(otherWarn)}</strong>
+      {#if canMoveTo(otherWarn.id)}<button class="primary" onclick={() => (moving = true)}>{t('co.move', { other: otherWarn.name })}</button>{/if}
+    </div>
+  {/if}
+  {#if moving}
+    <OtherCompanyAlert doc={{ id: doc.id, number: doc.number, supplier_name: doc.supplier_name, autre_entreprise: { id: otherWarn.id, name: otherWarn.name, can_move: true } }}
+      onclose={() => (moving = false)} ondone={() => { onchange?.(); go('/documents'); }} />
+  {/if}
+
+  {#if otherWarnings.length}
     <div class="notice info" style="margin-top:1rem">
-      {#each doc.warnings as w}<div>{warnText(w)}</div>{/each}
+      {#each otherWarnings as w}<div>{warnText(w)}</div>{/each}
     </div>
   {/if}
 
@@ -443,6 +460,11 @@
 {/if}
 
 <style>
+  .wrong-co {
+    display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; justify-content: space-between;
+    margin-top: 1rem; padding: 0.75rem 0.9rem; border: 2px solid var(--ecart); border-radius: var(--r-m);
+    background: var(--ecart-voile); color: var(--ecart);
+  }
   .crumb { margin: 0 0 0.2rem !important; font-size: 0.9rem; }
   .verdict { display: grid; grid-template-columns: minmax(240px, 1fr) 2fr; gap: 1.2rem; padding: 1.1rem 1.3rem; border-inline-start: 6px solid var(--trait-fort); }
   .verdict.bad { border-inline-start-color: var(--ecart); }

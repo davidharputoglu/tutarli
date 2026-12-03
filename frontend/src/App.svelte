@@ -22,6 +22,8 @@
   import OcrReader from './pages/OcrReader.svelte';
   import Compare from './pages/Compare.svelte';
   import Modal from './components/Modal.svelte';
+  import AllCompanies from './pages/AllCompanies.svelte';
+  import { rememberCompany, switchCompany } from './lib/company.js';
   import ActivityChoice from './components/ActivityChoice.svelte';
 
   const parse = () => (location.hash.replace(/^#\/?/, '').split('?')[0] || '').split('/').filter(Boolean).map(decodeURIComponent);
@@ -74,6 +76,7 @@
     app.info = await api.get('/api/info');
     app.loggedIn = app.info.logged_in;
     app.me = app.info.user;
+    if (app.info.company) rememberCompany(app.info.company);
     const ed = app.info.edition;
     document.title = ed.name;
     document.documentElement.dataset.edition = ed.id;
@@ -122,6 +125,7 @@
     try {
       const info = await api.get('/api/info');
       app.info = { ...info, user: info.user ?? user };
+      if (info.company) rememberCompany(info.company);
     } catch {}
     if (user?.lang && langs.includes(user.lang) && user.lang !== i18n.lang) await setLang(user.lang, langs);
     if (!user?.must_change_pw) {
@@ -143,6 +147,21 @@
   const meName = $derived(app.me ? app.me.display_name || app.me.username : '');
 
   const active = (p) => (p === '' ? route.length === 0 : route[0] === p);
+  // plusieurs entreprises : on change d'entreprise en haut du menu
+  const companyList = $derived(app.info?.companies ?? []);
+  const showAll = $derived(companyList.length > 1 && !!app.me?.all_companies_view);
+  const onAll = $derived(route[0] === 'entreprises');
+  const currentName = $derived(companyList.find((c) => c.id === app.info?.company)?.name || t('co.unnamed'));
+  function pickCompany(ev) {
+    const v = ev.target.value;
+    if (v === 'all') {
+      location.hash = '#/entreprises';
+    } else if (Number(v) !== app.info.company) {
+      switchCompany(Number(v));
+    } else if (onAll) {
+      location.hash = '#/';
+    }
+  }
   const logo = $derived(app.info ? `/brand/logo-${app.info.edition.id}-192.png` : '');
   const langs = $derived(app.info?.ui_languages ?? ['fr']);
 </script>
@@ -165,6 +184,15 @@
           <small>{t('app.version', { v: app.info?.version })}</small>
         </span>
       </a>
+      {#if companyList.length > 1}
+        <label class="company">
+          <span>{t('co.company')}</span>
+          <select value={onAll ? 'all' : String(app.info.company)} onchange={pickCompany} aria-label={t('co.switch')}>
+            {#each companyList as c (c.id)}<option value={String(c.id)}>{c.name || t('co.unnamed')}</option>{/each}
+            {#if showAll}<option value="all">{t('co.all')}</option>{/if}
+          </select>
+        </label>
+      {/if}
       <nav aria-label={t('nav.label')}>
         {#each nav as n}
           <a href={'#/' + n.path} class:active={active(n.path)} aria-current={active(n.path) ? 'page' : undefined}>
@@ -202,6 +230,7 @@
       <header class="topbar">
         <button class="menu" onclick={() => (navOpen = !navOpen)} aria-expanded={navOpen} aria-label={t('nav.menu')}>☰</button>
         <strong>{app.info?.edition.name}</strong>
+        {#if companyList.length > 1}<span class="top-company">{onAll ? t('co.all') : currentName}</span>{/if}
       </header>
       <main>
         {#key route.join('/') + i18n.lang}
@@ -233,6 +262,8 @@
             <Users />
           {:else if route[0] === 'journal' && can('audit.view')}
             <Journal />
+          {:else if route[0] === 'entreprises' && companyList.length > 1}
+            <AllCompanies />
           {:else}
             <div class="empty"><h3>{t('app.not_found')}</h3><a href="#/">{t('app.back_home')}</a></div>
           {/if}
@@ -272,6 +303,14 @@
     height: 100vh;
   }
   .brand { display: flex; gap: 0.7rem; align-items: center; text-decoration: none; color: var(--encre); padding: 0 0.35rem; }
+  .company { display: grid; gap: 0.2rem; margin: 0.9rem 0.35rem 0.2rem; }
+  .company span { font-size: 0.78rem; color: var(--encre-3); }
+  .company select {
+    width: 100%; font-family: var(--f-titre); font-size: 1.02rem; font-weight: 600; color: var(--turquoise-fonce);
+    border: 1px solid var(--turquoise); background: var(--turquoise-voile); border-radius: var(--r-m); padding: 0.4rem 0.5rem;
+  }
+  .top-company { margin-inline-start: auto; font-family: var(--f-titre); font-weight: 600; color: var(--turquoise-fonce);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55vw; }
   .brand img { width: 46px; height: 46px; object-fit: contain; }
   .brand span { display: flex; flex-direction: column; line-height: 1.15; }
   .brand strong { font-family: var(--f-titre); font-size: 1.12rem; }

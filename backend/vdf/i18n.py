@@ -10,6 +10,7 @@ Un paramètre dont la valeur commence par « @ » désigne une autre clé à tra
 from __future__ import annotations
 
 import json
+from contextvars import ContextVar
 from functools import lru_cache
 from pathlib import Path
 
@@ -57,12 +58,13 @@ def plural_category(lang: str, n) -> str:
 
 # Vocabulaire de l'activité (réglage « Activité ») : {grp} {Grp} {grps} {Grps} dans les textes deviennent
 # « chantier », « magasin », « projet » ou « dossier » (ou le nom choisi à la main), et {ex} des exemples d'articles.
-_TERMS = {"activity": "autre", "one": "", "other": ""}
+# vocabulaire de l'activité de l'entreprise ouverte (une par requête), réglé par set_terms()
+_TERMS: ContextVar[dict] = ContextVar("vdf_vocabulaire", default={"activity": "autre", "one": "", "other": ""})
 TERM_KEYS = ("grp", "Grp", "grps", "Grps", "ex")
 
 
 def set_terms(activity: str, one: str = "", other: str = "") -> None:
-    _TERMS.update(activity=activity or "autre", one=(one or "").strip(), other=(other or "").strip())
+    _TERMS.set({"activity": activity or "autre", "one": (one or "").strip(), "other": (other or "").strip()})
 
 
 def _cap(s: str, lang: str) -> str:
@@ -74,13 +76,14 @@ def _cap(s: str, lang: str) -> str:
 
 def terms(lang: str | None) -> dict:
     lang = (lang or DEFAULT).split("-")[0].lower()
-    d, fb, act = _load(lang), _load(DEFAULT), _TERMS["activity"]
+    cur = _TERMS.get()
+    d, fb, act = _load(lang), _load(DEFAULT), cur["activity"]
 
     def preset(form: str) -> str:
         return d.get(f"grp.{act}.{form}") or fb.get(f"grp.{act}.{form}") or ""
 
-    one = _TERMS["one"] or preset("one")
-    other = _TERMS["other"] or _TERMS["one"] or preset("other")
+    one = cur["one"] or preset("one")
+    other = cur["other"] or cur["one"] or preset("other")
     return {"grp": one, "Grp": _cap(one, lang), "grps": other, "Grps": _cap(other, lang), "ex": preset("ex")}
 
 

@@ -32,7 +32,7 @@
       id: null, username: '', display_name: '', password: '', temporary_password: true, is_admin: false, role: 'lecture',
       rights: new Set(rolesRights('lecture')), all_chantiers: me?.chantiers == null, chantiers: new Set(),
       all_suppliers: me?.suppliers == null, suppliers: new Set(), active: true, expires_at: '', newChantier: '',
-      email: '', digest: '',
+      email: '', digest: '', companies: new Set([app.info?.company].filter(Boolean)),
     };
   }
   function open(u) {
@@ -43,9 +43,15 @@
       all_chantiers: u.chantiers === null, chantiers: new Set(u.chantiers ?? []),
       all_suppliers: u.suppliers === null, suppliers: new Set(u.suppliers ?? []),
       active: u.active, expires_at: u.expires_at ?? '', newChantier: '', original: u,
-      email: u.email ?? '', digest: u.digest ?? '',
+      email: u.email ?? '', digest: u.digest ?? '', companies: new Set(u.companies ?? []),
     };
   }
+  // plusieurs entreprises : celles que le compte peut ouvrir ; ses chantiers et fournisseurs valent pour celle ouverte
+  const companyList = $derived(app.info?.companies ?? []);
+  const several = $derived(companyList.length > 1);
+  const myCompanies = $derived(new Set(app.me?.companies ?? []));
+  const currentCompany = $derived(companyList.find((c) => c.id === app.info?.company)?.name || t('co.unnamed'));
+
   function setRole(role) {
     ed.role = role;
     ed.is_admin = role === 'admin';
@@ -88,6 +94,7 @@
       all_chantiers: ed.all_chantiers, chantiers: [...ed.chantiers], all_suppliers: ed.all_suppliers, suppliers: [...ed.suppliers],
       active: ed.active, expires_at: ed.expires_at || null, email: ed.email, digest: ed.digest,
     };
+    if (several) body.companies = [...ed.companies];
     if (me.is_admin) body.is_admin = ed.is_admin;
     if (ed.password) Object.assign(body, { password: ed.password, temporary_password: ed.temporary_password });
     busy = true;
@@ -215,6 +222,18 @@
             {/each}
           </div>
         </fieldset>
+
+        {#if several}
+          <fieldset>
+            <legend>{t('co.user_companies')}</legend>
+            <p class="muted">{t('co.user_companies_help', { name: currentCompany })}</p>
+            <div class="row wrap">
+              {#each companyList as c (c.id)}
+                <label class="check"><input type="checkbox" checked={ed.companies.has(c.id)} disabled={!myCompanies.has(c.id)} onchange={(e) => toggleIn('companies', c.id, e.target.checked)} /> {c.name || t('co.unnamed')}</label>
+              {/each}
+            </div>
+          </fieldset>
+        {/if}
 
         <fieldset>
           <legend>{t('users.chantiers')}</legend>

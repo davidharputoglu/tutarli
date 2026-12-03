@@ -16,7 +16,7 @@ import ssl
 from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
 
-from . import config
+from . import config, db
 from .autoimport import hide, reveal
 from .i18n import MsgError
 
@@ -52,10 +52,22 @@ class SendError(Exception):
         self.key, self.params = key, params
 
 
+SMTP_KEYS = ("smtp_host", "smtp_port", "smtp_security", "smtp_user", "smtp_password", "smtp_from")
+
+
 def settings(con) -> dict:
+    """Réglages de l'entreprise ouverte. Sans serveur d'envoi à elle, une autre entreprise envoie avec celui de la
+    première (smtp_inherited)."""
     s = dict(DEFAULTS)
     s.update({r[0]: r[1] for r in con.execute(
-        f"SELECT key, value FROM settings WHERE key IN ({','.join('?' * len(DEFAULTS))})", list(DEFAULTS))})
+        f"SELECT key, value FROM main.settings WHERE key IN ({','.join('?' * len(DEFAULTS))})", list(DEFAULTS))})
+    s["smtp_inherited"] = False
+    if db.company_id() != db.MAIN and not (s["smtp_host"] or "").strip():
+        main = {r[0]: r[1] for r in con.execute(
+            f"SELECT key, value FROM compte.settings WHERE key IN ({','.join('?' * len(SMTP_KEYS))})", SMTP_KEYS)}
+        if (main.get("smtp_host") or "").strip():
+            s.update({k: main.get(k, DEFAULTS[k]) for k in SMTP_KEYS})
+            s["smtp_inherited"] = True
     return s
 
 
@@ -67,6 +79,9 @@ def ready(s: dict) -> bool:
 def public_settings(con) -> dict:
     s = settings(con)
     s["smtp_password_set"] = bool(s.pop("smtp_password"))
+    if s["smtp_inherited"]:
+        row = con.execute("SELECT name FROM companies WHERE id = ?", (db.MAIN,)).fetchone()
+        s["smtp_inherited_from"] = row[0] if row else ""
     s["smtp_ready"] = ready(settings(con))
     s["app_url_guess"] = guess_app_url()
     return s
@@ -107,8 +122,13 @@ def save_settings(con, data: dict) -> dict:
         if len(v) > 2000:
             raise MsgError("err.setting", key=k)
         if v != current.get(k):
-            con.execute("INSERT OR REPLACE INTO settings(key, value) VALUES (?, ?)", (k, v))
+            con.execute("INSERT OR REPLACE INTO main.settings(key, value) VALUES (?, ?)", (k, v))
             changed[k] = "***" if k in SECRET else v
+    if current.get("smtp_inherited") and any(k in changed for k in SMTP_KEYS):
+        # serveur de la première entreprise modifié ici : cette entreprise a désormais le sien, complet
+        for k in SMTP_KEYS:
+            if k not in changed:
+                con.execute("INSERT OR REPLACE INTO main.settings(key, value) VALUES (?, ?)", (k, current[k]))
     return changed
 
 

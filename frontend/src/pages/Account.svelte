@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later — Copyright (C) 2026 David HARPUTOGLU -->
 <!-- Mon compte : nom affiché, mot de passe ; « forced » : mot de passe provisoire à remplacer avant d'entrer. -->
 <script>
-  import { api } from '../lib/api.js';
+  import { api, withCompany } from '../lib/api.js';
   import { app, toast } from '../lib/store.svelte.js';
   import { date } from '../lib/format.js';
   import { t } from '../lib/i18n.svelte.js';
@@ -55,6 +55,14 @@
     sending = false;
   }
   const me = $derived(app.me);
+
+  // plusieurs entreprises : écran « Toutes les entreprises » dans le menu, au choix de chacun
+  async function saveAllView(on) {
+    try {
+      app.me = await api.put('/api/me', { all_companies_view: on });
+      toast(t('account.saved'), 'ok');
+    } catch (err) { toast(err.message, 'error'); }
+  }
 </script>
 
 {#if forced}
@@ -82,6 +90,12 @@
       <label class="field">{t('users.display_name')}
         <span class="row"><input class="grow" bind:value={name} placeholder={t('users.display_name_ph')} /><button onclick={saveName}>{t('common.save')}</button></span>
       </label>
+      {#if (app.info?.companies ?? []).length > 1}
+        <label class="check all-view">
+          <input type="checkbox" checked={me.all_companies_view} onchange={(e) => saveAllView(e.currentTarget.checked)} />
+          <span>{t('co.show_all')}<small>{t('co.show_all_help')}</small></span>
+        </label>
+      {/if}
     </section>
     <form class="sheet pad digest" onsubmit={saveDigest}>
       <h2>{t('digestui.title')}</h2>
@@ -94,7 +108,7 @@
         <label class="check"><input type="radio" bind:group={digestFreq} value="daily" /> {t('digestui.daily')}</label>
       </fieldset>
       <div class="row end">
-        <a class="btn" href="/api/me/resume" target="_blank" rel="noopener">{t('digestui.preview')}</a>
+        <a class="btn" href={withCompany('/api/me/resume')} target="_blank" rel="noopener">{t('digestui.preview')}</a>
         <button type="button" onclick={sendNow} disabled={sending || !email.trim()}>{sending ? t('common.loading') : t('digestui.send_now')}</button>
         <button class="primary" type="submit">{t('common.save')}</button>
       </div>
@@ -123,6 +137,9 @@
 {/if}
 
 <style>
+  .all-view { align-items: flex-start; margin-top: 0.9rem; }
+  .all-view span { display: grid; gap: 0.1rem; }
+  .all-view small { color: var(--encre-3); }
   .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; align-items: start; }
   .cols h2 { margin-bottom: 0.8rem; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.35rem 1rem; margin: 0 0 1rem; }

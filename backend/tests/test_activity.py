@@ -193,10 +193,20 @@ def test_activity_setting(env):
     # vérifié à nouveau avec les mots équivalents : 0,90 € de trop par sac
     ln = c.get(f"/api/documents/{did}").json()["lines"][0]
     assert ln["status"] == "ecart" and ln["diff_amount"] == pytest.approx(4.5)
-    from vdf.i18n import t as tr
-    assert tr("fr", "nav.chantiers") == "Rayons"
+    # le mot choisi est aussi celui des exports Excel
+    assert "(sans rayon)" in _recap_title(c)
     c.put("/api/settings", json={"group_one": "", "group_other": ""})
-    assert tr("fr", "nav.chantiers") == "Magasins"
+    assert "(sans magasin)" in _recap_title(c)
+
+
+def _recap_title(c) -> str:
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+    r = c.get("/api/chantiers/recap.xlsx", params={"norm": "", "lang": "fr"})
+    assert r.status_code == 200, r.text
+    ws = load_workbook(BytesIO(r.content)).active
+    return " ".join(str(c.value) for row in ws.iter_rows(max_row=3) for c in row if c.value)
 
 
 def test_activity_chosen_at_setup(tmp_path, monkeypatch):

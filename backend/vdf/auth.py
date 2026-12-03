@@ -152,25 +152,69 @@ def _loads(v, default=None):
 
 
 def load_user(con: sqlite3.Connection, uid: int) -> dict | None:
+    """Compte, avec ses entreprises et ses chantiers et fournisseurs dans l'entreprise ouverte."""
     u = db.row(con.execute("SELECT * FROM users WHERE id = ?", (uid,)))
-    return _decode(u) if u else None
+    return _decode(u, con) if u else None
 
 
-def _decode(u: dict) -> dict:
+def companies_of(con, u: dict) -> list[int]:
+    """Entreprises que ce compte peut ouvrir (toutes pour un administrateur)."""
+    if u["is_admin"]:
+        return db.company_ids(con)
+    return [r[0] for r in con.execute(
+        """SELECT c.id FROM user_companies uc JOIN companies c ON c.id = uc.company_id
+           WHERE uc.user_id = ? AND c.deleted_at IS NULL ORDER BY c.position, c.id""", (u["id"],))]
+
+
+def _decode(u: dict, con=None) -> dict:
     u = dict(u)
-    u["rights"] = list(RIGHTS) if u["is_admin"] else normalize_rights(_loads(u["rights"], []))
-    u["chantiers"] = None if u["is_admin"] else _loads(u["chantiers"])
-    u["suppliers"] = None if u["is_admin"] else _loads(u["suppliers"])
-    u["is_admin"] = bool(u["is_admin"])
+    admin = bool(u["is_admin"])
+    u["rights"] = list(RIGHTS) if admin else normalize_rights(_loads(u["rights"], []))
+    u["is_admin"] = admin
     u["active"] = bool(u["active"])
     u["must_change_pw"] = bool(u["must_change_pw"])
+    u["all_companies_view"] = bool(u.get("all_companies_view"))
+    u["chantiers"] = u["suppliers"] = None
+    if con is not None:
+        u["companies"] = companies_of(con, u)
+        if not admin:
+            row = con.execute("SELECT chantiers, suppliers FROM user_companies WHERE user_id = ? AND company_id = ?",
+                              (u["id"], db.company_id())).fetchone()
+            # entreprise non autorisée : rien d'autre que ses propres documents
+            u["chantiers"], u["suppliers"] = (_loads(row[0]), _loads(row[1])) if row else ([], [])
     return u
+
+
+def save_scope(con, uid: int, chantiers, suppliers, company: int | None = None) -> None:
+    """Chantiers et fournisseurs autorisés d'un compte dans une entreprise (l'entreprise ouverte par défaut)."""
+    con.execute("INSERT OR REPLACE INTO user_companies(user_id, company_id, chantiers, suppliers) VALUES (?, ?, ?, ?)",
+                (uid, company or db.company_id(), None if chantiers is None else json.dumps(chantiers, ensure_ascii=False),
+                 None if suppliers is None else json.dumps(suppliers)))
+
+
+def set_companies(con, actor: dict, target_id: int, wanted: list[int]) -> list[int]:
+    """Entreprises d'un compte. Un responsable ne donne que les siennes, avec au plus ses propres accès ;
+    les entreprises qu'il ne gère pas restent comme elles étaient."""
+    mine = set(companies_of(con, actor))
+    wanted = {int(c) for c in wanted if int(c) in mine}
+    have = {r[0] for r in con.execute("SELECT company_id FROM user_companies WHERE user_id = ?", (target_id,))}
+    for cid in have & mine - wanted:
+        con.execute("DELETE FROM user_companies WHERE user_id = ? AND company_id = ?", (target_id, cid))
+    for cid in wanted - have:
+        ch = su = None
+        if not actor["is_admin"]:
+            row = con.execute("SELECT chantiers, suppliers FROM user_companies WHERE user_id = ? AND company_id = ?",
+                              (actor["id"], cid)).fetchone()
+            ch, su = (_loads(row[0]), _loads(row[1])) if row else ([], [])
+        save_scope(con, target_id, ch, su, company=cid)
+    return sorted(wanted)
 
 
 def public(u: dict) -> dict:
     """Ce que l'interface reçoit d'un compte (jamais le mot de passe)."""
     keys = ("id", "username", "display_name", "is_admin", "role", "rights", "chantiers", "suppliers", "active",
-            "expires_at", "must_change_pw", "lang", "created_by", "created_at", "last_login", "email", "digest")
+            "expires_at", "must_change_pw", "lang", "created_by", "created_at", "last_login", "email", "digest",
+            "companies", "all_companies_view")
     return {k: u.get(k) for k in keys}
 
 
@@ -246,10 +290,11 @@ def create_user(con, *, username: str, password: str, display_name: str | None =
            VALUES (?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?)""",
         (username, username_norm(username), (display_name or "").strip() or None, hash_password(password),
          1 if is_admin else 0, "admin" if is_admin else role, json.dumps(normalize_rights(rights)),
-         None if chantiers is None else json.dumps(chantiers, ensure_ascii=False),
-         None if suppliers is None else json.dumps(suppliers), expires_at or None, 1 if must_change_pw else 0,
-         lang, created_by, t, t))
-    return cur.lastrowid
+         None, None, expires_at or None, 1 if must_change_pw else 0, lang, created_by, t, t))
+    uid = cur.lastrowid
+    if not is_admin:
+        save_scope(con, uid, chantiers, suppliers)  # dans l'entreprise ouverte
+    return uid
 
 
 def setup_admin(con, *, username: str, password: str, display_name: str | None = None,
@@ -277,7 +322,7 @@ def authenticate(con, username: str, password: str) -> dict:
     if not u:
         _dummy_check(password)
         raise AuthError(401, "err.bad_login")
-    u = _decode(u)
+    u = _decode(u, con)
     now = datetime.now()
     if u.get("locked_until") and u["locked_until"] > now.isoformat(timespec="seconds"):
         raise AuthError(429, "err.locked", minutes=LOCK_MINUTES)
@@ -355,9 +400,9 @@ def cascade_clamp(con, uid: int) -> None:
         if not child or child["is_admin"]:
             continue
         r, ch, su = clamp_to(parent, child["rights"], child["chantiers"], child["suppliers"])
-        con.execute("UPDATE users SET rights = ?, chantiers = ?, suppliers = ? WHERE id = ?",
-                    (json.dumps(r), None if ch is None else json.dumps(ch, ensure_ascii=False),
-                     None if su is None else json.dumps(su), cid))
+        con.execute("UPDATE users SET rights = ? WHERE id = ?", (json.dumps(r), cid))
+        if db.company_id() in child["companies"]:
+            save_scope(con, cid, ch, su)
         cascade_clamp(con, cid)
 
 
@@ -430,6 +475,8 @@ def hide_amounts(obj):
 def audit(con, user: dict | None, action: str, target_type: str | None = None, target_id: int | None = None,
           ip: str | None = None, **detail) -> None:
     con.execute(
-        "INSERT INTO audit(at, user_id, username, action, target_type, target_id, detail, ip) VALUES (?,?,?,?,?,?,?,?)",
+        """INSERT INTO audit(at, user_id, username, action, target_type, target_id, detail, ip, company_id)
+           VALUES (?,?,?,?,?,?,?,?,?)""",
         (db.now(), user["id"] if user else None, user["username"] if user else detail.pop("username", None), action,
-         target_type, target_id, json.dumps(detail, ensure_ascii=False, default=str) if detail else None, ip))
+         target_type, target_id, json.dumps(detail, ensure_ascii=False, default=str) if detail else None, ip,
+         db.company_id()))

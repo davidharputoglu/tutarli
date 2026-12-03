@@ -5,7 +5,8 @@
 <a href="LICENSE"><img src="frontend/public/brand/agplv3.svg" alt="Licence GNU AGPL version 3 ou ultérieure" width="130"></a>
 
 Contrôle automatique des **factures, avoirs et devis fournisseurs** par rapport à vos **prix négociés**, pour
-toutes les activités : entreprise du bâtiment, grossiste, épicerie, restaurant, commerce, particulier…
+toutes les activités : entreprise du bâtiment, grossiste, épicerie, restaurant, commerce, particulier… et pour
+plusieurs entreprises à la fois.
 « Tutarlı » veut dire « cohérent » en turc.
 Version 0.1 — Tutarlı est l'édition libre et gratuite ; une édition privée, sous un autre nom, est faite pour un client.
 
@@ -78,6 +79,30 @@ contrôle pour s'assurer qu'aucune ligne n'a été oubliée.
 - Poids et volumes sont comparés dans la même unité quelle que soit l'activité : 500 g = 0,5 kg, 33 cl = 0,33 L.
 - L'édition privée commence en « Bâtiment et travaux », l'édition libre en « Autre activité » tant que rien n'est choisi.
   Une base d'avant ce réglage qui contient déjà des chantiers reste en « Bâtiment et travaux ».
+
+## Plusieurs entreprises
+
+Une seule installation peut servir plusieurs entreprises (une entreprise de bâtiment et une épicerie, par exemple).
+
+- **Chaque entreprise a tout à elle** : fournisseurs, prix négociés, factures, chantiers (magasins, projets…), réglages,
+  activité, boîte mail et dossier surveillé, en-tête des courriers. Rien ne se mélange : chacune a sa propre base.
+- **On change d'entreprise en haut du menu.** Chaque onglet du navigateur garde la sienne.
+- **Chaque compte ne voit que ses entreprises** (cochées dans Utilisateurs ; un administrateur les voit toutes), avec
+  ses chantiers et fournisseurs autorisés entreprise par entreprise.
+- **Une facture va dans l'entreprise ouverte.** Si elle est adressée à une autre entreprise de l'application (son nom,
+  un autre nom ou son SIREN lus sur le document ; l'acheteur pour une facture électronique), une **fenêtre rouge** le
+  signale et propose de la **déplacer** dans la bonne entreprise (lignes, corrections et pages suivent), de la garder ou
+  de la supprimer. Les factures arrivées par mail ou par le dossier surveillé portent le même avertissement en rouge.
+- **Toutes les entreprises** : chacun peut afficher, dans Mon compte, un écran qui additionne les chiffres de toutes ses
+  entreprises (jamais des devises différentes ensemble).
+- **Paramètres → Entreprises** (administrateurs) : nom, SIRET, autres noms écrits sur les factures ; ajouter une
+  entreprise (elle part vide, avec les tolérances et l'OCR de l'entreprise ouverte) ou la retirer (sa base est rangée
+  dans le dossier `corbeille` des données, rien n'est effacé). La première entreprise ne peut pas être retirée.
+- Une entreprise sans serveur d'envoi à elle envoie ses mails avec celui de la première. Le résumé par mail arrive
+  entreprise par entreprise, avec son nom dans l'objet.
+- Données : la base principale `vdf.sqlite3` (comptes, journal, première entreprise) et une base par autre entreprise
+  dans le dossier `entreprises`. La sauvegarde (Paramètres) les contient toutes (fichier .zip dès qu'il y a plusieurs
+  entreprises).
 
 ## Comptes et droits
 

@@ -5,6 +5,7 @@
   import { money } from '../lib/format.js';
   import { t } from '../lib/i18n.svelte.js';
   import StatusChip from './StatusChip.svelte';
+  import OtherCompanyAlert from './OtherCompanyAlert.svelte';
   import { shrinkPhoto, isImageName, touchDevice } from '../lib/photo.js';
 
   let { ondone, compact = false } = $props();
@@ -17,6 +18,8 @@
   let input;
   let cam;
   let pageOf = null;          // photo de la page suivante d'un document déjà importé
+  // documents adressés à une autre entreprise de l'application : fenêtre rouge, l'un après l'autre
+  let wrong = $state([]);
   const phone = touchDevice();
 
   const ACCEPT = '.pdf,.xml,.xlsx,.xlsm,.xls,.csv,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp';
@@ -33,6 +36,7 @@
         const r = await api.upload('/api/documents/import', f, fields);
         e.docs = r.documents;
         e.state = 'ok';
+        wrong.push(...r.documents.filter((d) => d.id && !d.doublon && d.autre_entreprise));
       } catch (err) {
         e.state = 'erreur';
         e.error = err.message;
@@ -40,6 +44,12 @@
     }
     busy = false;
     app.suppliers = await api.get('/api/suppliers');
+    ondone?.();
+  }
+
+  function afterWrong(d, what) {
+    // déplacé ou supprimé : il n'est plus dans cette entreprise
+    for (const r of results) r.docs = r.docs.map((x) => (x.id === d.id ? { ...x, gone: what } : x));
     ondone?.();
   }
 
@@ -113,6 +123,12 @@
     </label>
   </div>
 
+  {#if wrong.length}
+    {#key wrong[0].id}
+      <OtherCompanyAlert doc={wrong[0]} onclose={() => wrong.shift()} ondone={(what) => afterWrong(wrong[0], what)} />
+    {/key}
+  {/if}
+
   {#if results.length}
     <ul class="results">
       {#each results as r}
@@ -124,6 +140,9 @@
             <span class="money-bad">{r.error}</span>
           {:else}
             {#each r.docs as d}
+              {#if d.gone}
+                <span class="res muted">{d.number ?? t('col.document')} — {d.gone === 'moved' ? t('co.moved', { name: d.autre_entreprise?.name ?? '' }) : t('co.deleted')}</span>
+              {:else}
               <span class="res">
                 <a href={'#/documents/' + d.id}>{d.doublon ? t('import.duplicate', { number: d.number ?? '' }) : d.page_ajoutee ? t('import.page_added', { number: d.number ?? '' }) : (d.number ?? t('col.document'))}</a>
                 {#if !d.doublon}
@@ -131,8 +150,10 @@
                   {#if d.summary.a_reclamer > 0}<span class="money-bad">{t('import.overbilled', { amount: money(d.summary.a_reclamer, d.currency) })}</span>{/if}
                   {#if d.summary.manquant > 0}<span class="muted-2">{t('import.no_price', { n: d.summary.manquant })}</span>{/if}
                   {#if r.photo && d.id}<button class="small" onclick={() => takePhoto(d.id)} disabled={busy}>{t('import.photo_next')}</button>{/if}
+                  {#if d.autre_entreprise}<span class="chip st-ecart">{t('co.for_other', { other: d.autre_entreprise.name })}</span>{/if}
                 {/if}
               </span>
+              {/if}
             {/each}
           {/if}
         </li>

@@ -456,17 +456,27 @@ def _due(kind: str, minutes: str) -> bool:
         return True
 
 
+def tick() -> None:
+    """Un tour : chaque entreprise relève sa boîte mail et son dossier surveillé, dans sa propre base."""
+    from .main import _apply_activity
+
+    for cid in db.company_ids():
+        with db.use(cid):
+            try:
+                with db.session() as con:
+                    s = settings(con)
+                    _apply_activity(con)  # vocabulaire et mots équivalents de cette entreprise
+                if s["watch_enabled"] == "1" and _due("watch", s["watch_interval"]):
+                    run_watch()
+                if s["mail_enabled"] == "1" and _due("mail", s["mail_interval"]):
+                    run_mail()
+            except Exception:  # noqa: BLE001
+                log.exception("Import automatique (entreprise %s)", cid)
+
+
 def _loop() -> None:
     while not _stop.wait(TICK):
-        try:
-            with db.session() as con:
-                s = settings(con)
-            if s["watch_enabled"] == "1" and _due("watch", s["watch_interval"]):
-                run_watch()
-            if s["mail_enabled"] == "1" and _due("mail", s["mail_interval"]):
-                run_mail()
-        except Exception:  # noqa: BLE001
-            log.exception("Import automatique")
+        tick()
 
 
 def start() -> None:

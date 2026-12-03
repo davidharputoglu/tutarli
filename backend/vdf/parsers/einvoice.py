@@ -146,6 +146,9 @@ def parse_cii(xml_bytes: bytes) -> dict:
         "chantier": chantier,
         "supplier_name": _text(seller, "Name"),
         "supplier_siret": siret,
+        # acheteur : l'entreprise facturée (pour vérifier qu'elle est bien l'entreprise ouverte)
+        "buyer_name": _text(agr, "BuyerTradeParty", "Name"),
+        "buyer_siret": _text(agr, "BuyerTradeParty", "SpecifiedLegalOrganization", "ID"),
         "total_ht": total,
         "lines": lines,
         "warnings": warnings,
@@ -214,6 +217,10 @@ def parse_ubl(xml_bytes: bytes) -> dict:
         "chantier": chantier,
         "supplier_name": name,
         "supplier_siret": siret,
+        "buyer_name": (_text(root, "AccountingCustomerParty", "Party", "PartyName", "Name")
+                       or _text(root, "AccountingCustomerParty", "Party", "PartyLegalEntity", "RegistrationName")),
+        "buyer_siret": (_text(root, "AccountingCustomerParty", "Party", "PartyLegalEntity", "CompanyID")
+                        or _text(root, "AccountingCustomerParty", "Party", "PartyIdentification", "ID")),
         "total_ht": total,
         "lines": lines,
         "warnings": [msg("w.chantier_via", via=via)] if via else [],

@@ -71,6 +71,7 @@
 
     <form class="part" onsubmit={(e) => { e.preventDefault(); save('smtp'); }}>
       <h3>{t('mailset.smtp')}</h3>
+      {#if s.smtp_inherited}<p class="notice info">{t('co.smtp_inherited', { name: s.smtp_inherited_from || t('co.unnamed') })}</p>{/if}
       <p class="muted-2">{t('mailset.smtp_help')}</p>
       <div class="grid">
         <label class="field wide">{t('mailset.host')}<input bind:value={s.smtp_host} placeholder="smtp.example.fr" autocapitalize="none" spellcheck="false" /></label>

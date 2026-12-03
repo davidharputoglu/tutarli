@@ -119,6 +119,8 @@ def _amounts(lst: list[dict], lang: str) -> str:
 def render(c: dict, u: dict, lang: str, url: str, freq: str) -> tuple[str, str, str]:
     """(objet, texte, HTML) du résumé."""
     app = config.edition()["name"]
+    if c.get("company"):  # plusieurs entreprises : un résumé par entreprise, son nom dans l'objet
+        app = f"{app} ({c['company']})"
     period = t(lang, "digest.period", start=fmt.date(c["since"], lang), end=fmt.date(c["until"], lang))
     subj = t(lang, "digest.subject_" + freq, app=app, period=period)
     items: list[tuple[str, str | None]] = []  # (phrase, lien)
@@ -187,6 +189,22 @@ def period_start(u: dict, slot: datetime) -> str:
     return max(start, slot - timedelta(days=31)).isoformat(timespec="seconds")
 
 
+def with_company(content: dict) -> dict:
+    """Plusieurs entreprises : le résumé dit de laquelle il parle."""
+    ids = db.company_ids()
+    if len(ids) > 1:
+        from .companies import get
+        c = get(db.company_id())
+        content["company"] = (c or {}).get("name") or str(db.company_id())
+    return content
+
+
+def link(s: dict) -> str:
+    """Adresse de l'application dans les liens du résumé ; avec plusieurs entreprises, elle ouvre la bonne."""
+    url = mailer.app_url(s)
+    return f"{url}?e={db.company_id()}" if len(db.company_ids()) > 1 else url
+
+
 def send_to(con, u: dict, now: datetime | None = None, force: bool = False, since: str | None = None) -> dict:
     """Prépare et envoie le résumé d'un compte. `force` : même sans rien à signaler (bouton « Recevoir maintenant »)."""
     now = now or datetime.now()
@@ -195,11 +213,11 @@ def send_to(con, u: dict, now: datetime | None = None, force: bool = False, sinc
     slot = last_slot(now, freq, int(s["digest_weekday"] or 1), int(s["digest_hour"] or 7))
     since = since or period_start({**u, "digest": freq}, slot)
     until = now.isoformat(timespec="seconds")
-    content = build(con, u, since, until)
+    content = with_company(build(con, u, since, until))
     if not force and not worth_sending(content):
         return {"sent": False, "reason": "nothing"}
     lang = u.get("lang") or config.DEFAULT_LANG or "fr"
-    subj, text, html = render(content, u, lang, mailer.app_url(s), freq)
+    subj, text, html = render(content, u, lang, link(s), freq)
     mailer.send(s, [u["email"]], subj, text, html)
     return {"sent": True, "to": u["email"], "subject": subj}
 
@@ -211,28 +229,32 @@ def run(now: datetime | None = None) -> list[dict]:
     if not _lock.acquire(blocking=False):
         return done
     try:
-        with db.session() as con:
-            s = mailer.settings(con)
-            if not mailer.ready(s):
-                return done
+        with db.session(db.MAIN) as con:
+            s = mailer.settings(con)  # créneau d'envoi : celui de la première entreprise
             users = [auth.load_user(con, r[0]) for r in con.execute(
                 "SELECT id FROM users WHERE digest IN ('daily', 'weekly') AND email IS NOT NULL AND email != ''")]
         for u in users:
             slot = due(u, now, s)
             if not slot:
                 continue
-            with db.session() as con:
-                try:
-                    r = send_to(con, u, now)
-                except mailer.SendError as e:
-                    log.warning("Résumé de %s non envoyé : %s %s", u["username"], e.key, e.params)
-                    auth.audit(con, None, "digest.error", "user", u["id"], target=u["username"], error=e.key)
-                    # on réessaiera au prochain créneau, pas toutes les minutes
-                    r = {"sent": False, "reason": e.key}
+            # un résumé par entreprise du compte, avec le serveur d'envoi de cette entreprise (ou de la première)
+            for cid in u["companies"]:
+                with db.use(cid), db.session() as con:
+                    me = auth.load_user(con, u["id"])
+                    if not mailer.ready(mailer.settings(con)):
+                        continue
+                    try:
+                        r = send_to(con, me, now, since=period_start(u, slot))
+                    except mailer.SendError as e:
+                        log.warning("Résumé de %s non envoyé : %s %s", u["username"], e.key, e.params)
+                        auth.audit(con, None, "digest.error", "user", u["id"], target=u["username"], error=e.key)
+                        # on réessaiera au prochain créneau, pas toutes les minutes
+                        r = {"sent": False, "reason": e.key}
+                    if r.get("sent"):
+                        auth.audit(con, None, "digest.sent", "user", u["id"], target=u["username"], email=u["email"])
+                done.append({"user": u["username"], "company": cid, **r})
+            with db.session(db.MAIN) as con:
                 con.execute("UPDATE users SET digest_last = ? WHERE id = ?", (now.isoformat(timespec="seconds"), u["id"]))
-                if r.get("sent"):
-                    auth.audit(con, None, "digest.sent", "user", u["id"], target=u["username"], email=u["email"])
-            done.append({"user": u["username"], **r})
     finally:
         _lock.release()
     return done

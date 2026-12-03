@@ -3,11 +3,11 @@
 <script>
   import { onMount } from 'svelte';
   import { api, qs } from '../lib/api.js';
-  import { can } from '../lib/store.svelte.js';
+  import { app, can } from '../lib/store.svelte.js';
   import { date, docType, money } from '../lib/format.js';
   import { t, tm } from '../lib/i18n.svelte.js';
 
-  const KINDS = ['log', 'user', 'doc', 'line', 'price', 'supplier', 'chantier', 'settings', 'auto', 'export', 'setup', 'backup'];
+  const KINDS = ['log', 'user', 'doc', 'line', 'price', 'supplier', 'chantier', 'settings', 'auto', 'export', 'setup', 'backup', 'company'];
   const PAGE = 100;
   let items = $state([]);
   let total = $state(0);
@@ -38,9 +38,13 @@
     return s === 'audit.' + a ? a : s;
   };
   // résumé lisible du détail enregistré
+  // plusieurs entreprises : chaque action dit dans laquelle elle a eu lieu
+  const companyList = $derived(app.info?.companies ?? []);
+  const coName = (id) => companyList.find((c) => c.id === id)?.name || (id ? `#${id}` : '');
   function detail(it) {
     const d = it.detail || {};
     const parts = [];
+    if (companyList.length > 1 && it.company_id) parts.push(coName(it.company_id));
     if (d.reason) parts.push(tm({ k: d.reason, minutes: 5, date: '' }));
     if (d.doc_type || d.number) parts.push([d.doc_type ? docType(d.doc_type) : t('audit.document'), d.number].filter(Boolean).join(' '));
     if (d.target || d.username_new) parts.push(d.username_new || d.target);
@@ -66,7 +70,8 @@
     if (d.temporary) parts.push(t('users.st_temp_pw'));
     return parts.join(', ');
   }
-  const docLink = (it) => it.target_type === 'document' && it.target_id && !it.action.endsWith('delete') ? '#/documents/' + it.target_id : null;
+  const docLink = (it) => it.target_type === 'document' && it.target_id && !it.action.endsWith('delete') && !it.action.endsWith('moved_out')
+    && (!it.company_id || it.company_id === app.info?.company) ? '#/documents/' + it.target_id : null;
 </script>
 
 <div class="page-head">

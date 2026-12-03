@@ -24,8 +24,8 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import (__version__, auth, claims, compare, config, db, digest, engine, i18n, mailer, normalize, ocr_langs,
-               parsers, reports)
+from . import (__version__, auth, claims, companies, compare, config, db, digest, engine, i18n, mailer, normalize,
+               ocr_langs, parsers, reports)
 from .auth import AuthError
 from .i18n import MsgError, msg
 from .normalize import norm_ref, norm_text, norm_unit, parse_date, parse_number
@@ -38,13 +38,14 @@ async def _lifespan(_app):
     db.init_db()
     from . import autoimport
 
-    with db.session() as con:
-        _apply_activity(con)
-        # règles de rapprochement changées depuis la dernière ouverture : tout est vérifié à nouveau
-        if db.get_settings(con).get("match_version") != engine.MATCH_VERSION:
-            engine.verify_all(con)
-            con.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('match_version', ?)",
-                        (engine.MATCH_VERSION,))
+    for cid in db.company_ids():
+        with db.use(cid), db.session() as con:
+            _apply_activity(con)
+            # règles de rapprochement changées depuis la dernière ouverture : tout est vérifié à nouveau
+            if db.get_settings(con).get("match_version") != engine.MATCH_VERSION:
+                engine.verify_all(con)
+                con.execute("INSERT OR REPLACE INTO main.settings(key, value) VALUES ('match_version', ?)",
+                            (engine.MATCH_VERSION,))
     autoimport.start()
     digest.start()
     with db.session() as con:
@@ -61,13 +62,17 @@ def _activity(s: dict) -> str:
     return s.get("activity") if s.get("activity") in db.ACTIVITIES else config.edition().get("default_activity", "autre")
 
 
-def _apply_activity(con) -> str:
-    """Vocabulaire et mots équivalents de l'activité réglée (ou de l'activité par défaut de l'édition)."""
-    s = db.get_settings(con)
+def _apply_terms(s: dict) -> str:
     act = _activity(s)
     normalize.configure(act, s.get("equivalences"))
     i18n.set_terms(act, s.get("group_one", ""), s.get("group_other", ""))
     return act
+
+
+def _apply_activity(con) -> str:
+    """Vocabulaire et mots équivalents de l'activité réglée dans l'entreprise ouverte (ou de l'activité par défaut
+    de l'édition)."""
+    return _apply_terms(db.get_settings(con))
 
 
 app = FastAPI(title=config.edition()["name"], version=__version__, docs_url="/api/docs", redoc_url=None,
@@ -99,24 +104,51 @@ async def _auth_error(_request: Request, exc: AuthError):
     return JSONResponse({"detail": msg(exc.key, **exc.params)}, status_code=exc.status)
 
 
-def _session_user(uid, sv) -> dict | None:
-    with db.session() as con:
+def _session_user(uid, sv, wanted: int | None = None) -> tuple:
+    """Compte connecté et entreprise ouverte : celle demandée par l'interface si le compte y a accès, sinon sa
+    première. Renvoie (compte, entreprise, réglages de l'entreprise, demande refusée)."""
+    with db.session(db.MAIN) as con:
         u = auth.load_user(con, int(uid))
-    if u and auth.can_login(u) and sv == u["session_version"]:
-        return u
-    return None
+    if not (u and auth.can_login(u) and sv == u["session_version"]):
+        return None, None, None, False
+    allowed = u["companies"]
+    denied = wanted is not None and wanted not in allowed
+    cid = wanted if wanted in allowed else (allowed[0] if allowed else db.MAIN)
+    with db.use(cid), db.session() as con:
+        u = auth.load_user(con, int(uid))  # chantiers et fournisseurs autorisés dans cette entreprise
+        st = db.get_settings(con)
+    return u, cid, st, denied
+
+
+def _wanted_company(request: Request) -> int | None:
+    raw = request.headers.get("x-entreprise") or request.query_params.get("e") or ""
+    return int(raw) if raw.strip().isdigit() else None
+
+
+# adresses qui répondent même si l'entreprise demandée n'est plus accessible (l'interface se remet à jour)
+_ANY_COMPANY = {"/api/info", "/api/me", "/api/logout", "/api/entreprises"}
 
 
 @app.middleware("http")
 async def _auth_mw(request: Request, call_next):
     p = request.url.path
     request.state.user = None
+    request.state.company = db.MAIN
     if p.startswith("/api/"):
         uid = request.session.get("uid")
         if uid:
-            request.state.user = await run_in_threadpool(_session_user, uid, request.session.get("sv"))
-            if not request.state.user:
+            u, cid, st, denied = await run_in_threadpool(_session_user, uid, request.session.get("sv"),
+                                                         _wanted_company(request))
+            request.state.user = u
+            if not u:
                 request.session.clear()
+            else:
+                if denied and p not in _ANY_COMPANY:
+                    return JSONResponse({"detail": msg("err.company_denied")}, status_code=403)
+                # toute la requête travaille dans cette entreprise : sa base, son vocabulaire, ses mots équivalents
+                request.state.company = cid
+                db.CURRENT.set(cid)
+                _apply_terms(st)
         u = request.state.user
         if p not in auth.OPEN_PATHS and not p.startswith("/api/docs"):
             if not u:
@@ -218,6 +250,7 @@ class SetupIn(BaseModel):
     expires_at: Optional[str] = None
     setup_code: Optional[str] = None
     activity: Optional[str] = None
+    company_name: Optional[str] = None
     lang: Optional[str] = None
 
 
@@ -259,6 +292,10 @@ def setup(body: SetupIn, request: Request):
             con.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('activity', ?)", (body.activity,))
             _apply_activity(con)
             engine.verify_all(con)
+        if (body.company_name or "").strip():
+            name = " ".join(body.company_name.split())[:companies.NAME_MAX]
+            con.execute("UPDATE companies SET name = ? WHERE id = ?", (name, db.MAIN))
+            con.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('company_name', ?)", (name,))
         auth.audit(con, u, "setup.reset" if reset else "setup.admin", "user", uid, ip=_ip(request),
                    temporary=body.temporary_password, expires_at=exp)
     if not body.temporary_password:
@@ -300,6 +337,7 @@ class MeIn(BaseModel):
     lang: Optional[str] = None
     email: Optional[str] = None
     digest: Optional[str] = None   # '' | daily | weekly
+    all_companies_view: Optional[bool] = None   # afficher « Toutes les entreprises »
 
 
 def _email_in(v: str | None) -> str | None:
@@ -335,6 +373,9 @@ def update_me(body: MeIn, request: Request):
             con.execute("UPDATE users SET display_name = ? WHERE id = ?", ((data["display_name"] or "").strip() or None, u["id"]))
         if "lang" in data and (data["lang"] in i18n.available() or not data["lang"]):
             con.execute("UPDATE users SET lang = ? WHERE id = ?", (data["lang"] or None, u["id"]))
+        if data.get("all_companies_view") is not None:
+            con.execute("UPDATE users SET all_companies_view = ? WHERE id = ?", (1 if data["all_companies_view"] else 0,
+                                                                                u["id"]))
         sets = _digest_sets(auth.load_user(con, u["id"]), data)
         if sets:
             con.execute(f"UPDATE users SET {', '.join(k + ' = ?' for k in sets)} WHERE id = ?", (*sets.values(), u["id"]))
@@ -355,9 +396,9 @@ def my_digest_preview(request: Request):
         freq = full.get("digest") or "weekly"
         slot = digest.last_slot(datetime.now(), freq, int(s["digest_weekday"] or 1), int(s["digest_hour"] or 7))
         since = digest.period_start({**full, "digest": freq}, slot)
-        content = digest.build(con, full, since, db.now())
+        content = digest.with_company(digest.build(con, full, since, db.now()))
         lang = full.get("lang") or i18n.lang_from(request)
-        _subj, _text, html = digest.render(content, full, lang, mailer.app_url(s), freq)
+        _subj, _text, html = digest.render(content, full, lang, digest.link(s), freq)
     return HTMLResponse(html)
 
 
@@ -415,6 +456,7 @@ class UserIn(BaseModel):
     lang: Optional[str] = None
     email: Optional[str] = None
     digest: Optional[str] = None
+    companies: Optional[list[int]] = None   # entreprises de ce compte (sans effet pour un administrateur)
 
 
 def _user_out(con, actor: dict, u: dict) -> dict:
@@ -477,6 +519,8 @@ def create_user(body: UserIn, request: Request):
         extra = _digest_sets(auth.load_user(con, uid), body.model_dump(exclude_unset=True))
         if extra:
             con.execute(f"UPDATE users SET {', '.join(k + ' = ?' for k in extra)} WHERE id = ?", (*extra.values(), uid))
+        if not body.is_admin and body.companies is not None:
+            auth.set_companies(con, actor, uid, body.companies)
         u = auth.load_user(con, uid)
         _audit(con, request, "user.create", "user", uid, username_new=u["username"], role=u["role"],
                admin=u["is_admin"], rights=u["rights"], chantiers=u["chantiers"], suppliers=u["suppliers"],
@@ -530,12 +574,19 @@ def update_user(uid: int, body: UserIn, request: Request):
             sets["session_version"] = u["session_version"] + 1
         if "role" in data and data["role"] in auth.ROLES and data["role"] != "admin":
             sets["role"] = data["role"]
+        if "companies" in data and data["companies"] is not None and not u["is_admin"]:
+            before = set(u["companies"])
+            after = set(auth.set_companies(con, actor, uid, data["companies"])) | (before - set(actor["companies"]))
+            if after != before:
+                changes["companies"] = sorted(after)
+                u = auth.load_user(con, uid)
         if any(k in data for k in ("rights", "chantiers", "all_chantiers", "suppliers", "all_suppliers")):
             rights = data.get("rights", u["rights"])
             ch, su = _scope_in(body, u)
             rights, ch, su = auth.clamp_to(actor, rights, ch, su)
-            sets.update(rights=json.dumps(rights), chantiers=None if ch is None else json.dumps(ch, ensure_ascii=False),
-                        suppliers=None if su is None else json.dumps(su))
+            sets["rights"] = json.dumps(rights)
+            if not u["is_admin"] and db.company_id() in u["companies"]:
+                auth.save_scope(con, uid, ch, su)  # chantiers et fournisseurs dans l'entreprise ouverte
             changes.update(rights=rights, chantiers=ch, suppliers=su)
         if data.get("password"):
             auth.validate_password(data["password"])
@@ -545,7 +596,7 @@ def update_user(uid: int, body: UserIn, request: Request):
             changes["password"] = "reset"
         elif "temporary_password" in data and data["temporary_password"] is not None:
             sets["must_change_pw"] = 1 if data["temporary_password"] else 0
-        if sets:
+        if sets or changes:
             sets["updated_at"] = db.now()
             con.execute(f"UPDATE users SET {', '.join(k + ' = ?' for k in sets)} WHERE id = ?", (*sets.values(), uid))
             auth.cascade_clamp(con, uid)
@@ -565,9 +616,12 @@ def delete_user(uid: int, request: Request):
             raise ApiError(400, "err.last_admin")
         # les comptes qu'il avait créés restent gérés par la personne qui l'avait créé
         con.execute("UPDATE users SET created_by = ? WHERE created_by = ?", (u["created_by"] or actor["id"], uid))
-        con.execute("UPDATE documents SET created_by = NULL WHERE created_by = ?", (uid,))
         con.execute("DELETE FROM users WHERE id = ?", (uid,))
         _audit(con, request, "user.delete", "user", uid, target=u["username"])
+    for cid in db.company_ids():  # ses documents restent, sans auteur, dans chaque entreprise
+        with db.session(cid) as con:
+            con.execute("UPDATE main.documents SET created_by = NULL WHERE created_by = ?", (uid,))
+            con.execute("DELETE FROM main.doc_access WHERE user_id = ?", (uid,))
     return {"ok": True}
 
 
@@ -623,7 +677,10 @@ def info(request: Request):
         log.warning("Code d'installation : %s (%s)", code, config.DATA_DIR / auth.SETUP_CODE_FILE)
     with db.session() as con:
         st = db.get_settings(con)
+    mine = companies.listing(ids=u["companies"]) if u else []
     return {"edition": config.edition(), "version": __version__,
+            "company": request.state.company if u else None,
+            "companies": [{"id": c["id"], "name": c["name"]} for c in mine],
             "activity": _activity(st), "activity_set": st.get("activity") in db.ACTIVITIES,
             "group_one": st.get("group_one", ""), "group_other": st.get("group_other", ""),
             "ui_languages": [c for c in config.edition().get("languages", ["fr"]) if c in i18n.available()] or ["fr"],
@@ -675,6 +732,81 @@ def put_settings(body: dict, request: Request):
     return {**get_settings(request), "reverifies": n}
 
 
+# ====================================================================== entreprises
+
+class CompanyIn(BaseModel):
+    name: Optional[str] = None
+    siret: Optional[str] = None
+    aliases: Optional[str] = None
+    activity: Optional[str] = None
+
+
+def _company_out(c: dict) -> dict:
+    with db.session(c["id"]) as con:
+        st = db.get_settings(con)
+    return {**c, "activity": _activity(st), "activity_set": st.get("activity") in db.ACTIVITIES}
+
+
+@app.get("/api/entreprises")
+def list_companies(request: Request):
+    """Entreprises que ce compte peut ouvrir."""
+    u = _me(request)
+    return [_company_out(c) for c in companies.listing(ids=u["companies"])]
+
+
+@app.post("/api/entreprises")
+def create_company(body: CompanyIn, request: Request):
+    _need_admin(request)
+    name = " ".join((body.name or "").split())
+    if not name:
+        raise ApiError(400, "err.company_name")
+    cid = companies.create(name, body.siret, body.aliases, body.activity, copy_from=db.company_id())
+    with db.session() as con:
+        _audit(con, request, "company.create", "company", cid, name=name)
+    return _company_out(companies.get(cid))
+
+
+@app.put("/api/entreprises/{cid}")
+def update_company(cid: int, body: CompanyIn, request: Request):
+    _need_admin(request)
+    if not companies.get(cid):
+        raise ApiError(404, "err.company_not_found")
+    if body.name is not None and not " ".join(body.name.split()):
+        raise ApiError(400, "err.company_name")
+    c = companies.update(cid, body.name, body.siret, body.aliases)
+    with db.session() as con:
+        _audit(con, request, "company.update", "company", cid, name=c["name"], siret=c["siret"], aliases=c["aliases"])
+    return _company_out(c)
+
+
+@app.delete("/api/entreprises/{cid}")
+def delete_company(cid: int, request: Request):
+    _need_admin(request)
+    c = companies.get(cid)
+    if not c:
+        raise ApiError(404, "err.company_not_found")
+    if cid == db.MAIN:
+        raise ApiError(400, "err.company_main")
+    kept = companies.delete(cid)
+    with db.session(db.MAIN) as con:
+        _audit(con, request, "company.delete", "company", cid, name=c["name"], kept=kept)
+    return {"ok": True}
+
+
+@app.get("/api/entreprises/ensemble")
+def companies_overview(request: Request):
+    """« Toutes les entreprises » : les chiffres de chaque entreprise du compte, et leur total."""
+    u = _me(request)
+    rows = []
+    for c in companies.listing(ids=u["companies"]):
+        with db.use(c["id"]), db.session() as con:
+            me = auth.load_user(con, u["id"])
+            scope = ("0", []) if not auth.has(me, "docs.view") else auth.doc_scope(me)
+            sup = None if me["suppliers"] is None else [int(x) for x in me["suppliers"]]
+            rows.append({**companies.overview_row(c["id"], engine.dashboard(con, scope, sup)), "name": c["name"]})
+    return _shape(request, {"entreprises": rows, "total": companies.overview_total(rows)})
+
+
 def _visible_supplier_ids(con, request: Request) -> list | None:
     u = _me(request)
     return None if u["suppliers"] is None else [int(x) for x in u["suppliers"]]
@@ -692,16 +824,30 @@ def backup(request: Request):
     _need_admin(request)
     with db.session() as con:
         _audit(con, request, "backup")
+    ids = db.company_ids()
     with tempfile.TemporaryDirectory() as tmp:
-        dst = Path(tmp) / "sauvegarde.sqlite3"
-        src = db.connect()
-        out = sqlite3.connect(dst)
-        src.backup(out)
-        out.close()
-        src.close()
-        data = dst.read_bytes()
-    return Response(data, media_type="application/octet-stream",
-                    headers={"Content-Disposition": f'attachment; filename="sauvegarde-{config.slug()}.sqlite3"'})
+        files = []
+        for cid in ids:
+            dst = Path(tmp) / (config.DB_PATH.name if cid == db.MAIN else f"entreprises/{cid}.sqlite3")
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            src = sqlite3.connect(db.company_db(cid))
+            out = sqlite3.connect(dst)
+            src.backup(out)
+            out.close()
+            src.close()
+            files.append(dst)
+        if len(files) == 1:
+            return Response(files[0].read_bytes(), media_type="application/octet-stream",
+                            headers={"Content-Disposition": f'attachment; filename="sauvegarde-{config.slug()}.sqlite3"'})
+        import zipfile
+        zp = Path(tmp) / "sauvegarde.zip"
+        with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
+            for f in files:
+                z.write(f, f.relative_to(tmp).as_posix())
+        data = zp.read_bytes()
+    # plusieurs entreprises : la base principale et le dossier « entreprises », à remettre dans le dossier des données
+    return Response(data, media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="sauvegarde-{config.slug()}.zip"'})
 
 
 def _ocr_opts(con) -> dict:
@@ -1139,9 +1285,15 @@ def import_saved(path: Path, stored: str, file_name: str | None, supplier_id: st
     if not parsed_docs:
         raise ApiError(400, "err.no_docs")
     results = []
+    several = len(db.company_ids()) > 1
     with db.session() as con:
         for p in parsed_docs:
             warnings = list(p.get("warnings") or [])
+            owner = _owner_check(p, user) if several else None
+            if owner and owner.get("other"):
+                warnings.append(msg("w.other_company", name=owner["other"]["name"], id=owner["other"]["id"]))
+            elif owner and owner.get("not_found"):
+                warnings.append(msg("w.company_not_found", name=owner["current"]))
             rivals: list[str] = []
             if supplier_id.strip().isdigit():
                 sid = int(supplier_id)
@@ -1209,8 +1361,23 @@ def import_saved(path: Path, stored: str, file_name: str | None, supplier_id: st
             d = _doc_or_404(con, did)
             results.append({"id": did, "doublon": False, "number": d["number"], "supplier_name": d["supplier_name"],
                             "currency": d["currency"],
-                            "chantier": d["chantier"], "summary": d["summary"], "nouveau_fournisseur": created_supplier})
+                            "chantier": d["chantier"], "summary": d["summary"], "nouveau_fournisseur": created_supplier,
+                            "autre_entreprise": (owner or {}).get("other")})
     return {"documents": results}
+
+
+def _owner_check(p: dict, user: dict | None) -> dict:
+    """Document adressé à une autre entreprise de l'application que celle ouverte ?"""
+    text = "\n".join(x for x in (p.get("raw_text"), p.get("text")) if x)
+    r = companies.check_owner(db.company_id(), text, p.get("buyer_name"), p.get("buyer_siret"))
+    cur = companies.get(db.company_id()) or {"name": ""}
+    out: dict = {"current": cur["name"]}
+    if r["others"] and not r["current_found"]:
+        o = r["others"][0]
+        out["other"] = {**o, "can_move": bool(user) and o["id"] in user["companies"] and auth.has(user, "docs.import")}
+    elif r["known"] and not r["current_found"] and len(norm_text(text)) >= 80:
+        out["not_found"] = True
+    return out
 
 
 @app.get("/api/documents")
@@ -1362,12 +1529,88 @@ def delete_document(did: int, request: Request):
         con.execute("DELETE FROM documents WHERE id = ?", (did,))
         _audit(con, request, "doc.delete", "document", did, number=d["number"], doc_type=d["doc_type"],
                supplier=d.get("supplier_name"), file=d.get("file_name"))
-        other = con.execute("SELECT COUNT(*) FROM documents WHERE stored_name = ?", (d["stored_name"],)).fetchone()[0]
-    if d.get("stored_name") and not other:
+    if d.get("stored_name") and not _file_in_use(d["stored_name"]):
         (config.FILES_DIR / d["stored_name"]).unlink(missing_ok=True)
     for f in extra:
-        (config.FILES_DIR / Path(f.get("stored") or "x").name).unlink(missing_ok=True)
+        name = Path(f.get("stored") or "x").name
+        if not _file_in_use(name):
+            (config.FILES_DIR / name).unlink(missing_ok=True)
     return {"ok": True}
+
+
+def _file_in_use(stored: str) -> bool:
+    """Fichier encore utilisé par un document, dans n'importe quelle entreprise (après un déplacement, par ex.)."""
+    like = f'%"{stored}"%'
+    for cid in db.company_ids():
+        with db.session(cid) as con:
+            if con.execute("SELECT 1 FROM main.documents WHERE stored_name = ? OR extra_files LIKE ? LIMIT 1",
+                           (stored, like)).fetchone():
+                return True
+    return False
+
+
+class MoveIn(BaseModel):
+    company_id: int
+
+
+@app.post("/api/documents/{did}/deplacer")
+def move_document(did: int, body: MoveIn, request: Request):
+    """Déplace un document dans une autre entreprise (facture adressée à une autre entreprise de l'application) :
+    lignes, corrections et pages suivent ; le fournisseur est retrouvé là-bas (SIRET, puis nom) ou créé."""
+    u = _need(request, "docs.import", "docs.delete")
+    src_cid, dst_cid = db.company_id(), int(body.company_id)
+    if dst_cid == src_cid or dst_cid not in u["companies"]:
+        raise ApiError(404, "err.company_not_found")
+    with db.session() as con:
+        d = _visible_doc(con, request, did)
+        doc = db.row(con.execute("SELECT * FROM documents WHERE id = ?", (did,)))
+        lines = db.rows(con.execute("SELECT * FROM doc_lines WHERE document_id = ? ORDER BY line_no", (did,)))
+        sup = db.row(con.execute("SELECT * FROM suppliers WHERE id = ?", (doc["supplier_id"],))) if doc["supplier_id"] else None
+    dst = companies.get(dst_cid)
+    with db.use(dst_cid), db.session() as con:
+        _apply_activity(con)
+        warnings = [w for w in json.loads(doc["warnings"] or "[]")
+                    if not (isinstance(w, dict) and w.get("k") in ("w.other_company", "w.company_not_found"))]
+        sid = None
+        if sup:
+            siret = _clean_siret(sup.get("siret"))
+            row = con.execute("SELECT id FROM suppliers WHERE siret = ?", (siret,)).fetchone() if siret else None
+            row = row or con.execute("SELECT id FROM suppliers WHERE name_norm = ?", (sup["name_norm"],)).fetchone()
+            if row:
+                sid = row[0]
+            else:
+                sid = con.execute(
+                    """INSERT INTO suppliers(name, name_norm, siret, aliases, currency, email, address, created_at)
+                       VALUES (?,?,?,?,?,?,?,?)""",
+                    (sup["name"], sup["name_norm"], sup.get("siret"), sup.get("aliases"), sup.get("currency"),
+                     sup.get("email"), sup.get("address"), db.now())).lastrowid
+                warnings.append(msg("w.new_supplier", name=sup["name"]))
+        else:  # fournisseur inconnu dans l'entreprise d'origine : peut-être connu dans celle-ci
+            sid, _rivals = detect_supplier(con, {"text": doc.get("raw_text") or ""})
+            if sid:
+                warnings = [w for w in warnings if not (isinstance(w, dict) and w.get("k") == "w.supplier_unknown")]
+        keep = ("doc_type", "number", "doc_date", "chantier", "chantier_norm", "total_ht_doc", "currency", "file_name",
+                "stored_name", "source_format", "raw_text", "ocr_conf", "confidential", "claim_status", "claim_date",
+                "claim_note", "paid", "paid_date", "extra_files")
+        t = db.now()
+        cols = ["supplier_id", "warnings", "created_by", "created_at", "updated_at", *keep]
+        vals = [sid, json.dumps(warnings, ensure_ascii=False), doc["created_by"] or u["id"], doc["created_at"], t,
+                *[doc.get(k) for k in keep]]
+        new_id = con.execute(f"INSERT INTO documents({', '.join(cols)}) VALUES ({','.join('?' * len(cols))})",
+                             vals).lastrowid
+        lcols = ("line_no", "reference", "designation", "quantity", "unit", "unit_price", "amount", "ignored", "ocr_conf",
+                 "note")
+        for ln in lines:
+            con.execute(f"INSERT INTO doc_lines(document_id, {', '.join(lcols)}) VALUES (?, {','.join('?' * len(lcols))})",
+                        (new_id, *[ln.get(k) for k in lcols]))
+        engine.verify_document(con, new_id)
+        _audit(con, request, "doc.moved_in", "document", new_id, from_company=src_cid, from_id=did,
+               number=doc["number"])
+    with db.session() as con:
+        con.execute("DELETE FROM documents WHERE id = ?", (did,))
+        _audit(con, request, "doc.moved_out", "document", did, to_company=dst_cid, to_id=new_id, number=d["number"],
+               supplier=d.get("supplier_name"))
+    return {"ok": True, "company": {"id": dst_cid, "name": dst["name"] if dst else ""}, "id": new_id}
 
 
 def _extra_files(con, did: int) -> list[dict]:

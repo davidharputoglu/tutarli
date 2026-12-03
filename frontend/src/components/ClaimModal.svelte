@@ -3,7 +3,7 @@
      à copier, à ouvrir dans la messagerie ou à envoyer par l'application. -->
 <script>
   import { onMount } from 'svelte';
-  import { api, qs } from '../lib/api.js';
+  import { api, qs, withCompany } from '../lib/api.js';
   import { app, toast } from '../lib/store.svelte.js';
   import { money } from '../lib/format.js';
   import { i18n, t, LANGS } from '../lib/i18n.svelte.js';
@@ -39,7 +39,7 @@
   onMount(load);
 
   const total = $derived(draft ? draft.totals.map((x) => money(x.amount, x.currency)).join(' + ') : '');
-  const letterUrl = $derived('/api/reclamations/lettre' + qs({ documents: ids, lang }));
+  const letterUrl = $derived(withCompany('/api/reclamations/lettre' + qs({ documents: ids, lang })));
   const mailto = $derived(`mailto:${encodeURIComponent(to.trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`);
 
   async function markClaimed() {
