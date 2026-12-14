@@ -7,12 +7,10 @@ on:
   workflow_dispatch:
     inputs:
       edition:
-        description: "Édition : public (Tutarlı) ou prive (édition privée)"
-        default: "public"
+        description: "Édition : public, prive, ou vide (selon le dépôt : privée s'il contient l'édition privée)"
+        default: ""
 permissions:
   contents: write
-env:
-  EDITION: ${{ github.event.inputs.edition || 'public' }}
 
 jobs:
   tests:
@@ -33,6 +31,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: "Édition (dépôt privé = édition privée, sinon publique)"
+        shell: bash
+        run: |
+          ed="${{ github.event.inputs.edition }}"
+          if [ -z "$ed" ]; then if [ -f backend/vdf/editions/prive.json ]; then ed=prive; else ed=public; fi; fi
+          echo "EDITION=$ed" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - run: cd frontend && npm ci && npm run build
@@ -49,6 +53,12 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: "Édition (dépôt privé = édition privée, sinon publique)"
+        shell: bash
+        run: |
+          ed="${{ github.event.inputs.edition }}"
+          if [ -z "$ed" ]; then if [ -f backend/vdf/editions/prive.json ]; then ed=prive; else ed=public; fi; fi
+          echo "EDITION=$ed" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - uses: actions/setup-python@v5
