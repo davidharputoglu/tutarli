@@ -24,8 +24,8 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import (__version__, auth, claims, companies, compare, config, db, digest, engine, i18n, mailer, normalize,
-               ocr_langs, parsers, reports)
+from . import (__version__, auth, backup, claims, companies, compare, config, db, digest, engine, i18n, mailer,
+               normalize, ocr_langs, parsers, reports)
 from .auth import AuthError
 from .i18n import MsgError, msg
 from .normalize import norm_ref, norm_text, norm_unit, parse_date, parse_number
@@ -819,7 +819,7 @@ def get_dashboard(request: Request):
 
 
 @app.get("/api/backup")
-def backup(request: Request):
+def backup_plain(request: Request):
     """Copie complète de la base (sauvegarde) : administrateurs seulement."""
     _need_admin(request)
     with db.session() as con:
@@ -848,6 +848,67 @@ def backup(request: Request):
     # plusieurs entreprises : la base principale et le dossier « entreprises », à remettre dans le dossier des données
     return Response(data, media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="sauvegarde-{config.slug()}.zip"'})
+
+
+def _work_dir() -> Path:
+    """Dossier de travail des sauvegardes, dans le dossier des données (pas dans /tmp : sur un Raspberry Pi, /tmp
+    est souvent en mémoire et trop petit pour les documents)."""
+    base = config.DATA_DIR / ".travail-sauvegarde"
+    base.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(dir=base))
+
+
+@app.post("/api/backup/chiffree")
+def backup_encrypted(request: Request, password: str = Form(...)):
+    """Sauvegarde complète chiffrée par mot de passe (bases de toutes les entreprises, documents d'origine, clé des
+    mails) : administrateurs seulement. Le mot de passe n'est gardé nulle part."""
+    _need_admin(request)
+    work = _work_dir()
+    try:
+        out, manifest = backup.create(password, work)
+    except backup.BackupError as e:
+        shutil.rmtree(work, ignore_errors=True)
+        raise ApiError(400, e.key, **e.params) from None
+    except Exception:
+        shutil.rmtree(work, ignore_errors=True)
+        raise
+    with db.session() as con:
+        _audit(con, request, "backup.encrypted", documents=manifest["documents"],
+               companies=len(manifest["companies"]), size=out.stat().st_size)
+    from starlette.background import BackgroundTask
+    return FileResponse(out, media_type="application/octet-stream", filename=out.name,
+                        background=BackgroundTask(shutil.rmtree, work, True))
+
+
+@app.post("/api/backup/restaurer")
+def backup_restore(request: Request, file: UploadFile = File(...), password: str = Form(...)):
+    """Remet les données d'une sauvegarde chiffrée. Tout est déchiffré et contrôlé d'abord ; les données actuelles
+    sont gardées dans le dossier « avant-restauration »."""
+    u = _need_admin(request)
+    work = _work_dir()
+    try:
+        enc = work / "sauvegarde.vdfbak"
+        with enc.open("wb") as f:
+            shutil.copyfileobj(file.file, f, 1 << 20)
+        try:
+            r = backup.restore(enc, password, work)
+        except backup.BackupError as e:
+            raise ApiError(400, e.key, **e.params) from None
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    # le journal restauré garde la trace de la restauration
+    with db.session(db.MAIN) as con:
+        auth.audit(con, None, "backup.restore", ip=_ip(request), username=u["username"], backup_date=r["created_at"],
+                   documents=r["documents"], kept=r["kept"])
+    for cid in db.company_ids():  # règles de rapprochement de cette version
+        with db.use(cid), db.session() as con:
+            _apply_activity(con)
+            if db.get_settings(con).get("match_version") != engine.MATCH_VERSION:
+                engine.verify_all(con)
+                con.execute("INSERT OR REPLACE INTO main.settings(key, value) VALUES ('match_version', ?)",
+                            (engine.MATCH_VERSION,))
+    request.session.clear()  # les comptes sont ceux de la sauvegarde : on se reconnecte
+    return {"ok": True, **r}
 
 
 def _ocr_opts(con) -> dict:

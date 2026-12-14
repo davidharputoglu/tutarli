@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later — Copyright (C) 2026 David HARPUTOGLU -->
 <script>
   import { onMount } from 'svelte';
-  import { api, withCompany } from '../lib/api.js';
+  import { api } from '../lib/api.js';
   import { app, toast, can } from '../lib/store.svelte.js';
   import { getTheme, setTheme } from '../lib/theme.js';
   import { parseNum, inputNum, licenseName } from '../lib/format.js';
@@ -11,6 +11,7 @@
   import MailSettings from '../components/MailSettings.svelte';
   import ActivityChoice from '../components/ActivityChoice.svelte';
   import CompaniesSettings from '../components/CompaniesSettings.svelte';
+  import BackupSettings from '../components/BackupSettings.svelte';
 
   let s = $state(null);
   let theme = $state(getTheme());
@@ -139,10 +140,7 @@
   {#if app.me?.is_admin}
     <section class="sheet pad">
       <h2>{t('settings.backup')}</h2>
-      <p class="muted-2">{t('settings.backup_help')}</p>
-      <div class="row">
-        <a class="btn" href={withCompany('/api/backup')}>{t('settings.backup_download')}</a>
-      </div>
+      <BackupSettings />
       <p class="muted" style="margin-top:.6rem">{t('settings.reset_admin_help')}</p>
     </section>
   {/if}

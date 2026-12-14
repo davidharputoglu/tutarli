@@ -68,24 +68,25 @@ _thread: threading.Thread | None = None
 
 # ---------------------------------------------------------------------------------------------- réglages
 
-def _key() -> bytes:
-    return hashlib.sha256(("vdf-mail:" + config.secret_key()).encode()).digest()
+def _key(secret: str | None = None) -> bytes:
+    return hashlib.sha256(("vdf-mail:" + (secret or config.secret_key())).encode()).digest()
 
 
-def _xor(data: bytes) -> bytes:
-    k = _key()
+def _xor(data: bytes, secret: str | None = None) -> bytes:
+    k = _key(secret)
     return bytes(b ^ k[i % len(k)] for i, b in enumerate(data))
 
 
-def hide(pw: str) -> str:
-    """Le mot de passe de la boîte n'est pas écrit en clair dans la base (ni dans ses sauvegardes)."""
-    return "enc:" + base64.b64encode(_xor(pw.encode("utf-8"))).decode("ascii") if pw else ""
+def hide(pw: str, secret: str | None = None) -> str:
+    """Le mot de passe de la boîte n'est pas écrit en clair dans la base (ni dans ses sauvegardes).
+    `secret` : clé d'une autre installation (restauration d'une sauvegarde)."""
+    return "enc:" + base64.b64encode(_xor(pw.encode("utf-8"), secret)).decode("ascii") if pw else ""
 
 
-def reveal(v: str) -> str:
+def reveal(v: str, secret: str | None = None) -> str:
     if v.startswith("enc:"):
         try:
-            return _xor(base64.b64decode(v[4:])).decode("utf-8")
+            return _xor(base64.b64decode(v[4:]), secret).decode("utf-8")
         except (ValueError, UnicodeDecodeError):
             return ""
     return v

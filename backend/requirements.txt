@@ -6,6 +6,8 @@ itsdangerous>=2.1
 openpyxl>=3.1
 xlrd>=2.0
 pypdf>=4.0
+# sauvegarde chiffrée (AES-256-GCM) ; Raspberry Pi 32 bits : paquet précompilé de piwheels.org
+cryptography>=42
 # OCR : préparation des photos (rotation, contraste) — facultatif mais recommandé
 Pillow>=10
 # OCR des PDF scannés sans poppler (Windows) — pas de version pour ARM 32 bits, poppler est utilisé à la place

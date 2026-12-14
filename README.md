@@ -101,8 +101,7 @@ Une seule installation peut servir plusieurs entreprises (une entreprise de bât
 - Une entreprise sans serveur d'envoi à elle envoie ses mails avec celui de la première. Le résumé par mail arrive
   entreprise par entreprise, avec son nom dans l'objet.
 - Données : la base principale `vdf.sqlite3` (comptes, journal, première entreprise) et une base par autre entreprise
-  dans le dossier `entreprises`. La sauvegarde (Paramètres) les contient toutes (fichier .zip dès qu'il y a plusieurs
-  entreprises).
+  dans le dossier `entreprises`. La sauvegarde (Paramètres) les contient toutes.
 
 ## Comptes et droits
 
@@ -179,6 +178,25 @@ aussi une facture en turc, en arabe, en allemand, en russe…
 
 Limite connue : Tesseract lit mal les chiffres arabes orientaux (٠١٢٣) imprimés. Ces lignes ne sont pas reconnues et
 l'application le signale ; les chiffres occidentaux en contexte arabe sont bien lus.
+
+## Sauvegarde chiffrée
+
+**Paramètres → Sauvegarde** (administrateurs) :
+
+- **Télécharger la sauvegarde chiffrée** : un seul fichier `.vdfbak` avec tout dedans — les bases de toutes les
+  entreprises, les PDF et photos d'origine, et la clé qui permet de relire les mots de passe des boîtes mail.
+  Il est chiffré par un mot de passe choisi au moment de la sauvegarde (10 caractères au moins, jamais gardé par
+  l'application) : sans lui, rien n'est lisible, pas même la liste des fichiers. Notez-le en lieu sûr.
+- **Restaurer une sauvegarde** : fichier `.vdfbak` et son mot de passe. Tout est déchiffré et contrôlé avant de toucher
+  aux données ; les données actuelles sont d'abord copiées dans le dossier `avant-restauration` du dossier des données.
+  Une sauvegarde venant d'un autre ordinateur garde ses mots de passe de boîtes mail. Après la restauration, on se
+  reconnecte avec les comptes de la sauvegarde.
+- Chiffrement : AES-256-GCM par blocs d'1 Mo, clé tirée du mot de passe par scrypt. Un fichier modifié, coupé ou
+  rallongé est refusé.
+- Sans l'application (ordinateur en panne, par exemple), avec Python et le paquet `cryptography` :
+  `python -m vdf.backup dechiffrer sauvegarde.vdfbak archive.zip` (depuis le dossier `backend`) donne une archive zip
+  ordinaire : `base/` (bases à remettre dans le dossier des données), `documents/` (à remettre dans `fichiers`).
+- Une copie non chiffrée de la base reste possible (déconseillé : elle se lit sans mot de passe).
 
 ## Installation
 
