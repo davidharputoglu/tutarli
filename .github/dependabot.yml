@@ -1,14 +1,28 @@
 version: 2
+# Mises à jour proposées une fois par mois, regroupées pour éviter une avalanche de demandes.
 updates:
   - package-ecosystem: pip
     directory: /backend
     schedule: { interval: monthly }
+    groups:
+      python: { patterns: ["*"] }
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: monthly }
+    groups:
+      interface: { patterns: ["*"] }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ["*"] }
   - package-ecosystem: docker
     directory: /
     schedule: { interval: monthly }
+    ignore:
+      # Python reste en 3.11 : c'est la version qui a des paquets précompilés pour Raspberry Pi 32 bits (piwheels).
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Node ne sert qu'à construire l'interface ; on reste sur une version LTS (paire), changée à la main.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
