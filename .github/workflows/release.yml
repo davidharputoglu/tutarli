@@ -37,7 +37,7 @@ jobs:
           ed="${{ github.event.inputs.edition }}"
           if [ -z "$ed" ]; then if [ -f backend/vdf/editions/prive.json ]; then ed=prive; else ed=public; fi; fi
           echo "EDITION=$ed" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with: { node-version: "22" }
       - run: cd frontend && npm ci && npm run build
       - name: Outils de paquets (.rpm)
@@ -59,7 +59,7 @@ jobs:
           ed="${{ github.event.inputs.edition }}"
           if [ -z "$ed" ]; then if [ -f backend/vdf/editions/prive.json ]; then ed=prive; else ed=public; fi; fi
           echo "EDITION=$ed" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with: { node-version: "22" }
       - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
