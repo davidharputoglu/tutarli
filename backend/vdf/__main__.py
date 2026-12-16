@@ -13,6 +13,9 @@ Comptes :
   --reinitialiser-admin
         administrateur oublié : à la prochaine ouverture, l'application propose d'en créer un nouveau
         (même effet qu'un fichier « reinitialiser-admin » posé dans le dossier des données).
+  --desactiver-double-auth IDENTIFIANT
+        téléphone perdu et plus de codes de secours : enlève la double authentification de ce compte
+        (à faire sur l'ordinateur qui héberge l'application).
 """
 
 from __future__ import annotations
@@ -26,12 +29,21 @@ import urllib.request
 import webbrowser
 
 
-def _already_running(url: str) -> bool:
-    try:
-        with urllib.request.urlopen(url + "api/info", timeout=1.5) as r:
-            return "edition" in json.loads(r.read().decode("utf-8"))
-    except Exception:  # noqa: BLE001
-        return False
+def _already_running(host: str, port: int) -> str | None:
+    """Adresse de l'application si elle tourne déjà sur ce port (en https:// ou en http://), sinon None."""
+    import ssl
+
+    # simple question à cet ordinateur : le certificat n'a pas à être vérifié ici
+    ctx = ssl._create_unverified_context()  # noqa: S323
+    for scheme in ("https", "http"):
+        url = f"{scheme}://{host}:{port}/"
+        try:
+            with urllib.request.urlopen(url + "api/info", timeout=1.5, context=ctx) as r:
+                if "edition" in json.loads(r.read().decode("utf-8")):
+                    return url
+        except Exception:  # noqa: BLE001
+            continue
+    return None
 
 
 def main() -> None:
@@ -51,6 +63,8 @@ def main() -> None:
     ap.add_argument("--mot-de-passe-fichier", default=None, help="fichier contenant le mot de passe (effacé après)")
     ap.add_argument("--reinitialiser-admin", action="store_true",
                     help="propose de créer un nouvel administrateur à la prochaine ouverture")
+    ap.add_argument("--desactiver-double-auth", metavar="IDENTIFIANT", default=None,
+                    help="enlève la double authentification de ce compte (téléphone perdu) puis quitte")
     a = ap.parse_args()
     if a.data:
         os.environ["VDF_DATA_DIR"] = a.data
@@ -73,6 +87,9 @@ def main() -> None:
     if a.creer_admin:
         raise SystemExit(_create_admin(a))
 
+    if a.desactiver_double_auth:
+        raise SystemExit(_twofa_off(a.desactiver_double_auth))
+
     if a.installer_langues is not None:
         from . import ocr_langs
         from .parsers import ocr
@@ -85,13 +102,31 @@ def main() -> None:
             print("Échec (connexion internet ?) :", ", ".join(missing))
         raise SystemExit(1 if missing else 0)
 
-    url = f"http://{'127.0.0.1' if config.HOST in ('0.0.0.0', '::') else config.HOST}:{config.PORT}/"
+    host = "127.0.0.1" if config.HOST in ("0.0.0.0", "::") else config.HOST
+    if ":" in host:
+        host = f"[{host}]"
     open_browser = not a.no_browser and not os.environ.get("VDF_NO_BROWSER")
-    if _already_running(url):
-        print(f"Déjà lancé : {url}")
+    running = _already_running(host, config.PORT)
+    if running:
+        print(f"Déjà lancé : {running}")
         if open_browser:
-            webbrowser.open(url)
+            webbrowser.open(running)
         return
+
+    from . import tls
+
+    try:
+        files = tls.prepare()
+    except tls.TLSError as e:
+        from .i18n import t
+
+        print(t(None, e.key, **e.params))
+        raise SystemExit(1) from None
+    except Exception as e:  # noqa: BLE001  (dossier des données en lecture seule, etc.)
+        print(f"Connexion sécurisée (HTTPS) impossible à préparer : {e}")
+        raise SystemExit(1) from None
+    tls.started(files)
+    url = f"{'https' if files else 'http'}://{host}:{config.PORT}/"
 
     import uvicorn
 
@@ -99,8 +134,10 @@ def main() -> None:
 
     print(f"{config.edition()['name']} {config.edition()['version']} — {url}")
     print(f"Données : {config.DATA_DIR}")
+    ssl_opts = {"ssl_certfile": files[0], "ssl_keyfile": files[1]} if files else {}
     server = uvicorn.Server(uvicorn.Config(app, host=config.HOST, port=config.PORT, log_level="info",
-                                           log_config=None if getattr(sys, "frozen", False) else uvicorn.config.LOGGING_CONFIG))
+                                           log_config=None if getattr(sys, "frozen", False) else uvicorn.config.LOGGING_CONFIG,
+                                           **ssl_opts))
 
     if a.tray:
         from . import tray
@@ -146,6 +183,21 @@ def _create_admin(a) -> int:
         auth.audit(con, auth.load_user(con, uid), "setup.admin", "user", uid, via="installation",
                    temporary=a.provisoire)
     print(f"Administrateur « {a.creer_admin} » créé.")
+    return 0
+
+
+def _twofa_off(username: str) -> int:
+    from . import auth, db
+
+    db.init_db()
+    with db.session() as con:
+        row = con.execute("SELECT id FROM users WHERE username_norm = ?", (auth.username_norm(username),)).fetchone()
+        if not row:
+            print(f"Compte « {username} » introuvable.")
+            return 1
+        auth.twofa_clear(con, row[0])
+        auth.audit(con, None, "user.twofa_reset", "user", row[0], username=username, via="ligne de commande")
+    print(f"Double authentification enlevée pour « {username} » : son mot de passe suffit à la prochaine connexion.")
     return 0
 
 

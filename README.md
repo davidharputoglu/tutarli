@@ -122,6 +122,12 @@ Une seule installation peut servir plusieurs entreprises (une entreprise de bât
 - **Délégation** : un compte qui gère des utilisateurs crée des comptes à son tour, sans jamais donner plus que ses
   propres droits ; s'il perd un droit, les comptes qu'il a créés le perdent aussi.
 - **Compte temporaire** (date de fin), compte désactivé, blocage de 5 minutes après 5 mots de passe faux.
+- **Double authentification** (Mon compte) : en plus du mot de passe, un code à 6 chiffres donné par une application du
+  téléphone (Google Authenticator, Microsoft Authenticator, FreeOTP, Aegis…), norme TOTP, sans service extérieur.
+  On scanne un QR code, on tape un premier code, et l'application donne 10 **codes de secours** à usage unique pour le
+  jour où le téléphone est perdu. Un code déjà utilisé est refusé ; les codes faux bloquent le compte comme les mots de
+  passe faux. Téléphone et codes de secours perdus : un administrateur l'enlève (Utilisateurs → le compte), ou, sur
+  l'ordinateur qui héberge l'application, `tutarli --desactiver-double-auth IDENTIFIANT`.
 - **Journal des actions** : connexions (et refus), comptes, imports, corrections, prix, réglages, exports.
 - **Administrateur oublié** : déposez un fichier vide `reinitialiser-admin` dans le dossier des données (ou lancez
   `tutarli --reinitialiser-admin`) : à la prochaine ouverture, l'application propose d'en créer un
@@ -198,6 +204,22 @@ l'application le signale ; les chiffres occidentaux en contexte arabe sont bien 
   ordinaire : `base/` (bases à remettre dans le dossier des données), `documents/` (à remettre dans `fichiers`).
 - Une copie non chiffrée de la base reste possible (déconseillé : elle se lit sans mot de passe).
 
+## Connexion sécurisée (HTTPS)
+
+**Paramètres → Connexion sécurisée** (administrateurs), utile surtout quand l'application est ouverte depuis
+d'autres appareils du réseau (téléphone, autre ordinateur, Raspberry Pi au bureau) :
+
+- **Activer** : l'application crée sa propre autorité de certification locale et un certificat pour ses adresses
+  (renouvelé tout seul). Elle s'applique au prochain lancement ; l'adresse devient `https://…`.
+- **Ne plus avoir d'avertissement du navigateur** : téléchargez le certificat à installer et installez-le une fois sur
+  chaque appareil (la marche à suivre pour Windows, Mac, Android et iPhone est indiquée). Cette autorité ne peut
+  signer que pour les adresses du réseau local (`localhost`, `.local`, `192.168.…`, `10.…`…) : même volée, sa clé ne
+  permettrait pas de se faire passer pour un site internet.
+- Une adresse absente du certificat (par exemple celle du serveur Docker) : Paramètres propose de l'ajouter ;
+  ou `VDF_HTTPS_NOMS=192.168.1.20,serveur.local`.
+- Votre propre certificat (Let's Encrypt…) : `VDF_HTTPS_CERT` et `VDF_HTTPS_KEY`. Derrière un relais HTTPS (Caddy,
+  nginx, Traefik), laissez la connexion sécurisée désactivée.
+
 ## Installation
 
 Les installeurs sont fabriqués par GitHub à chaque version (onglet **Releases** du dépôt) :
@@ -267,6 +289,9 @@ Mise en ligne sur GitHub, pas à pas : [docs/github.md](docs/github.md).
 | `VDF_OCR_LANGS` | langues de lecture au premier lancement | `fra,tur,eng` |
 | `VDF_WATCH_DIR` | dossier surveillé (active l'import automatique depuis ce dossier) | aucun |
 | `VDF_NO_AUTO` | si défini : pas d'import automatique | — |
+| `VDF_HTTPS` | `auto` : connexion sécurisée avec le certificat créé par l'application ; `non` : http:// (sinon, choix fait dans Paramètres) | — |
+| `VDF_HTTPS_NOMS` | adresses à ajouter au certificat, séparées par des virgules | — |
+| `VDF_HTTPS_CERT`, `VDF_HTTPS_KEY` | votre propre certificat et sa clé (fichiers PEM) | — |
 
 Ces réglages peuvent aussi être écrits dans un fichier `config.env` (lignes `NOM=valeur`). Il est cherché à côté du
 programme, puis dans `/etc/tutarli/`, puis dans le dossier des données.

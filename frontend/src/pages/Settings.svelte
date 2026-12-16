@@ -12,6 +12,7 @@
   import ActivityChoice from '../components/ActivityChoice.svelte';
   import CompaniesSettings from '../components/CompaniesSettings.svelte';
   import BackupSettings from '../components/BackupSettings.svelte';
+  import HttpsSettings from '../components/HttpsSettings.svelte';
 
   let s = $state(null);
   let theme = $state(getTheme());
@@ -125,6 +126,10 @@
     <section class="sheet pad" id="courriers">
       <h2>{t('mailset.title')}</h2>
       <MailSettings />
+    </section>
+    <section class="sheet pad" id="https">
+      <h2>{t('https.title')}</h2>
+      <HttpsSettings />
     </section>
   {/if}
 

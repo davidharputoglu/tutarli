@@ -25,6 +25,7 @@ ICON = os.path.join(ROOT, "assets", "logo-public.ico" if EDITION == "public" els
 
 datas = collect_data_files("vdf")  # interface, éditions, traductions
 hidden = (collect_submodules("uvicorn") + collect_submodules("vdf")
+          + collect_submodules("segno")
           + ["pystray._win32", "multipart", "python_multipart", "itsdangerous"])
 
 a = Analysis(

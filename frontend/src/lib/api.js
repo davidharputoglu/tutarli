@@ -15,13 +15,14 @@ async function req(method, url, body, isForm = false) {
     }
   }
   const r = await fetch(url, opts);
-  if (r.status === 401 && !url.endsWith('/login') && !url.endsWith('/setup')) {
+  if (r.status === 401 && !url.endsWith('/login') && !url.endsWith('/login/code') && !url.endsWith('/setup')) {
     app.loggedIn = false;
     app.me = null;
     throw new Error(t('err.login_required'));
   }
   if (!r.ok) {
     let text = t('err.http', { status: r.status });
+    let key = null;
     try {
       const j = await r.json();
       if (j.detail?.k === 'err.company_denied') {
@@ -31,8 +32,11 @@ async function req(method, url, body, isForm = false) {
         location.reload();
       }
       if (j.detail && (typeof j.detail === 'string' || j.detail.k)) text = tm(j.detail);
+      key = j.detail?.k ?? null;
     } catch {}
-    throw new Error(text);
+    const err = new Error(text);
+    err.key = key;
+    throw err;
   }
   const ct = r.headers.get('content-type') || '';
   return ct.includes('application/json') ? r.json() : r.blob();

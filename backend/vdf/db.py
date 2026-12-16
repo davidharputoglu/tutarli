@@ -293,7 +293,10 @@ MIGRATIONS = {  # colonnes ajoutées après la première version
     "users": {"email": "TEXT",             # adresse du résumé périodique
               "digest": "TEXT",            # résumé par mail : '' | daily | weekly
               "digest_last": "TEXT",       # dernier résumé envoyé (ou date d'abonnement)
-              "all_companies_view": "INTEGER NOT NULL DEFAULT 0"},  # afficher « Toutes les entreprises »
+              "all_companies_view": "INTEGER NOT NULL DEFAULT 0",  # afficher « Toutes les entreprises »
+              # double authentification (twofa.py) : secrets chiffrés, codes de secours en empreintes
+              "totp_secret": "TEXT", "totp_pending": "TEXT", "totp_recovery": "TEXT", "totp_last": "INTEGER",
+              "totp_failed": "INTEGER NOT NULL DEFAULT 0", "totp_since": "TEXT"},
     "audit": {"company_id": "INTEGER"},    # entreprise ouverte au moment de l'action
     "doc_lines": {"ocr_conf": "REAL"},
 }

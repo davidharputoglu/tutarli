@@ -2,6 +2,10 @@
 #
 # Réglages (fichier .env à côté, ou variables d'environnement de la stack Portainer) :
 #   VDF_PORT          port d'accès depuis le réseau (défaut 8470)        → http://IP-du-serveur:8470
+#   VDF_HTTPS         connexion sécurisée : auto (certificat créé par l'application) ou non ; vide = au choix dans
+#                     Paramètres de l'application. L'adresse devient alors https://IP-du-serveur:8470
+#   VDF_HTTPS_NOMS    adresses du serveur à mettre dans le certificat (ex. 192.168.1.20,nas.local) : dans Docker,
+#                     l'application ne connaît pas l'adresse du serveur ; Paramètres propose aussi de l'ajouter
 #   VDF_EDITION       public (Tutarlı, défaut) ou prive (édition privée)
 #   VDF_NOM           nom du conteneur et de l'image : tutarli (défaut) ; pour l'édition privée, son nom technique
 #   VDF_LANG          langue de l'application par défaut (fr, en, tr, ar, es, pt, it, az, kk, ky, uz, tt, ug, tk)
@@ -30,6 +34,8 @@ services:
       VDF_LANG: ${VDF_LANG:-fr}
       VDF_OCR_LANGS: ${VDF_OCR_LANGS:-fra,tur,eng}
       VDF_WATCH_DIR: /surveillance
+      VDF_HTTPS: ${VDF_HTTPS:-}
+      VDF_HTTPS_NOMS: ${VDF_HTTPS_NOMS:-}
       TZ: Europe/Paris
     volumes:
       - vdf-data:/data

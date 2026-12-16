@@ -120,6 +120,18 @@
       toast(e.message, 'error');
     }
   }
+  async function resetTwofa() {
+    const name = ed.display_name || ed.username;
+    if (!confirm(t('users.twofa_reset_confirm', { name }))) return;
+    try {
+      const u = await api.post(`/api/users/${ed.id}/2fa/reset`, {});
+      ed.original = { ...ed.original, twofa: u.twofa };
+      toast(t('users.twofa_reset_done', { name }));
+      await load();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  }
   const roleName = (u) => (u.is_admin ? t('role.admin') : u.role ? t('role.' + u.role) : t('role.custom'));
   function statusOf(u) {
     if (!u.active) return ['off', t('users.st_disabled')];
@@ -156,7 +168,7 @@
             <td>{roleName(u)}</td>
             <td class="scope">{scopeText(u.chantiers, 'chantiers')}</td>
             <td class="scope">{scopeText(u.suppliers, 'suppliers', app.suppliers)}</td>
-            <td><span class="ust ust-{st[0]}">{st[1]}</span></td>
+            <td><span class="ust ust-{st[0]}">{st[1]}</span>{#if u.twofa}<span class="tfa" title={t('users.twofa_on')}>{t('users.twofa_badge')}</span>{/if}</td>
             <td>{lastLogin(u.last_login)}</td>
             <td>{u.created_by_name ?? '—'}</td>
           </tr>
@@ -280,6 +292,13 @@
           {#if ed.id}<label class="check temp"><input type="checkbox" bind:checked={ed.active} /> {t('users.active')}</label>{/if}
         </div>
       </fieldset>
+      {#if ed.id && ed.original?.twofa && ed.id !== me?.id}
+        <fieldset>
+          <legend>{t('twofa.title')}</legend>
+          <p class="muted">{t('users.twofa_on')}. {t('users.twofa_reset_help')}</p>
+          <div class="row"><button onclick={resetTwofa}>{t('users.twofa_reset')}</button></div>
+        </fieldset>
+      {/if}
     </div>
     <div class="row foot">
       {#if ed.id}<button class="danger" onclick={remove}>{t('common.delete')}</button>{/if}
@@ -299,6 +318,7 @@
   .ust-ok { color: var(--ok); }
   .ust-off { color: var(--encre-3); }
   .ust-wait { color: var(--manquant); }
+  .tfa { margin-left: 0.45rem; padding: 0 0.35rem; border: 1px solid var(--ok); border-radius: var(--r-s); color: var(--ok); font-size: 0.76rem; font-weight: 600; }
   .editor { display: grid; gap: 1rem; max-height: calc(100vh - 12rem); overflow: auto; padding-inline-end: 0.3rem; }
   fieldset { border: 1px solid var(--trait); border-radius: var(--r-s); padding: 0.6rem 0.9rem 0.8rem; margin: 0; display: grid; gap: 0.55rem; }
   legend { font-family: var(--f-titre); font-weight: 700; font-size: 1.02rem; padding: 0 0.3rem; }

@@ -6,6 +6,7 @@
   import { date } from '../lib/format.js';
   import { t } from '../lib/i18n.svelte.js';
   import AuthCard from '../components/AuthCard.svelte';
+  import TwofaSettings from '../components/TwofaSettings.svelte';
   import { RIGHT_GROUPS, scopeText } from '../lib/rights.js';
   let { forced = false, ondone, onlogout } = $props();
   let pw = $state({ current: '', new: '', confirm: '' });
@@ -122,6 +123,7 @@
       <p class="muted">{t('account.pw_others')}</p>
       <div class="row end"><button class="primary" type="submit" disabled={busy}>{t('account.pw_submit')}</button></div>
     </form>
+    <TwofaSettings />
     <section class="sheet pad rights">
       <h2>{t('account.rights')}</h2>
       {#each RIGHT_GROUPS as g}

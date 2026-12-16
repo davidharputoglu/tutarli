@@ -73,7 +73,9 @@ MAX_FAILED = 5
 LOCK_MINUTES = 5
 PBKDF2_ITER = 200_000
 
-OPEN_PATHS = {"/api/info", "/api/login", "/api/logout", "/api/setup"}
+# le certificat à installer sur les appareils (connexion sécurisée) est public : il ne contient aucun secret
+OPEN_PATHS = {"/api/info", "/api/login", "/api/login/code", "/api/logout", "/api/setup",
+              "/api/https/certificat"}
 # avec un mot de passe provisoire, seules ces adresses répondent tant qu'il n'est pas changé
 PW_CHANGE_PATHS = OPEN_PATHS | {"/api/me", "/api/me/password"}
 
@@ -174,6 +176,7 @@ def _decode(u: dict, con=None) -> dict:
     u["active"] = bool(u["active"])
     u["must_change_pw"] = bool(u["must_change_pw"])
     u["all_companies_view"] = bool(u.get("all_companies_view"))
+    u["twofa"] = bool(u.get("totp_secret"))
     u["chantiers"] = u["suppliers"] = None
     if con is not None:
         u["companies"] = companies_of(con, u)
@@ -214,7 +217,7 @@ def public(u: dict) -> dict:
     """Ce que l'interface reçoit d'un compte (jamais le mot de passe)."""
     keys = ("id", "username", "display_name", "is_admin", "role", "rights", "chantiers", "suppliers", "active",
             "expires_at", "must_change_pw", "lang", "created_by", "created_at", "last_login", "email", "digest",
-            "companies", "all_companies_view")
+            "companies", "all_companies_view", "twofa", "totp_since")
     return {k: u.get(k) for k in keys}
 
 
@@ -339,6 +342,54 @@ def authenticate(con, username: str, password: str) -> dict:
     con.execute("UPDATE users SET failed_logins = 0, locked_until = NULL, last_login = ? WHERE id = ?",
                 (db.now(), u["id"]))
     return u
+
+
+def second_factor(con, u: dict, raw: str) -> str:
+    """Code du téléphone ou code de secours : « code » ou « secours » s'il est bon. Chaque erreur compte : après
+    MAX_FAILED erreurs de suite, le compte est bloqué (de plus en plus longtemps)."""
+    from . import twofa
+
+    secret = twofa.unseal(u.get("totp_secret"))
+    if secret is None:
+        raise AuthError(409, "err.twofa_broken")
+    step = twofa.verify(secret, raw, u.get("totp_last"))
+    if step is not None:
+        con.execute("UPDATE users SET totp_last = ?, totp_failed = 0 WHERE id = ?", (step, u["id"]))
+        return "code"
+    left = twofa.use_recovery(u.get("totp_recovery"), raw)
+    if left is not None:
+        con.execute("UPDATE users SET totp_recovery = ?, totp_failed = 0 WHERE id = ?", (left, u["id"]))
+        return "secours"
+    n = (u.get("totp_failed") or 0) + 1
+    lock = None
+    if n % MAX_FAILED == 0:
+        lock = (datetime.now() + timedelta(minutes=LOCK_MINUTES * (n // MAX_FAILED))).isoformat(timespec="seconds")
+    con.execute("UPDATE users SET totp_failed = ?, locked_until = COALESCE(?, locked_until) WHERE id = ?",
+                (n, lock, u["id"]))
+    raise AuthError(401, "err.bad_code")
+
+
+def login_second_step(con, uid: int, sv: int, raw: str) -> tuple[dict, str]:
+    """Deuxième étape de la connexion (après le mot de passe)."""
+    u = load_user(con, uid)
+    if not u or u["session_version"] != sv or not u.get("totp_secret"):
+        raise AuthError(401, "err.twofa_expired")
+    now = datetime.now()
+    if u.get("locked_until") and u["locked_until"] > now.isoformat(timespec="seconds"):
+        left = (datetime.fromisoformat(u["locked_until"]) - now).total_seconds()
+        raise AuthError(429, "err.locked", minutes=max(1, int(left // 60) + 1))
+    if not u["active"]:
+        raise AuthError(403, "err.account_disabled")
+    if is_expired(u):
+        raise AuthError(403, "err.account_expired", date=u["expires_at"])
+    how = second_factor(con, u, raw)
+    con.execute("UPDATE users SET last_login = ? WHERE id = ?", (db.now(), uid))
+    return load_user(con, uid), how
+
+
+def twofa_clear(con, uid: int) -> None:
+    con.execute("""UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_recovery = NULL, totp_last = NULL,
+                   totp_failed = 0, totp_since = NULL, updated_at = ? WHERE id = ?""", (db.now(), uid))
 
 
 def change_password(con, uid: int, new: str) -> None:

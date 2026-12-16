@@ -273,6 +273,14 @@ def _rekey_mail_passwords(path: Path, old_secret: str) -> None:
     try:
         for k, v in con.execute("SELECT key, value FROM settings WHERE value LIKE 'enc:%'").fetchall():
             con.execute("UPDATE settings SET value = ? WHERE key = ?", (hide(reveal(v, old_secret)), k))
+        # double authentification : les secrets des téléphones suivent aussi
+        cols = {r[1] for r in con.execute("PRAGMA table_info(users)")}
+        if "totp_secret" in cols:
+            from .twofa import seal, unseal
+
+            for uid, sec, pend in con.execute("SELECT id, totp_secret, totp_pending FROM users").fetchall():
+                new = [seal(x) if x else None for x in (unseal(sec, old_secret), unseal(pend, old_secret))]
+                con.execute("UPDATE users SET totp_secret = ?, totp_pending = ? WHERE id = ?", (*new, uid))
         con.commit()
     finally:
         con.close()

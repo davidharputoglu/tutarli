@@ -12,6 +12,9 @@ Variables d'environnement :
   VDF_OCR_LANGS  langues de lecture OCR au premier lancement (ex. fra,tur,eng,ara)
   VDF_WATCH_DIR  dossier surveillé : les factures déposées dedans sont importées toutes seules
   VDF_NO_AUTO    si défini : pas d'import automatique (boîte mail, dossier surveillé)
+  VDF_HTTPS      connexion sécurisée : auto (certificat créé par l'application) ou non ; sinon choix fait dans
+                 Paramètres. VDF_HTTPS_NOMS : adresses à ajouter au certificat ; VDF_HTTPS_CERT et VDF_HTTPS_KEY :
+                 votre propre certificat (voir tls.py)
 
 Ces réglages peuvent aussi être écrits dans un fichier « config.env » (lignes NOM=valeur), cherché :
   1. dans le chemin donné par VDF_CONFIG ;

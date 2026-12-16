@@ -55,5 +55,5 @@ RUN mkdir -p /surveillance
 VOLUME ["/data"]
 EXPOSE 8470
 HEALTHCHECK --interval=60s --timeout=5s --start-period=20s \
-  CMD python -c "import os,urllib.request;urllib.request.urlopen('http://127.0.0.1:'+os.environ.get('VDF_PORT','8470')+'/api/info',timeout=4)" || exit 1
+  CMD python -m vdf.sante || exit 1
 CMD ["python", "-m", "vdf", "--no-browser"]

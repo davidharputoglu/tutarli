@@ -10,6 +10,7 @@ import re
 import shutil
 import sqlite3
 import tempfile
+import time
 import uuid
 from contextlib import asynccontextmanager
 from functools import lru_cache
@@ -25,7 +26,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import (__version__, auth, backup, claims, companies, compare, config, db, digest, engine, i18n, mailer,
-               normalize, ocr_langs, parsers, reports)
+               normalize, ocr_langs, parsers, reports, tls, twofa)
 from .auth import AuthError
 from .i18n import MsgError, msg
 from .normalize import norm_ref, norm_text, norm_unit, parse_date, parse_number
@@ -158,8 +159,9 @@ async def _auth_mw(request: Request, call_next):
     return await call_next(request)
 
 
+# en https://, le cookie de session ne part jamais en clair
 app.add_middleware(SessionMiddleware, secret_key=config.secret_key(), session_cookie="vdf_session",
-                   max_age=60 * 60 * 24 * 30, same_site="lax")
+                   max_age=60 * 60 * 24 * 30, same_site="lax", https_only=tls.setting()[0] != "off")
 
 
 def _is_local(request: Request) -> bool:
@@ -312,9 +314,46 @@ def login(body: LoginIn, request: Request):
             auth.audit(con, None, "login.failed", ip=_ip(request), username=body.username.strip()[:80], reason=e.key)
             con.commit()
             raise
+        if u.get("totp_secret"):
+            # double authentification : la session ne s'ouvre qu'après le code du téléphone (5 minutes pour le taper)
+            request.session.clear()
+            request.session["pending_2fa"] = {"uid": u["id"], "sv": u["session_version"], "at": int(time.time())}
+            return {"ok": True, "need_code": True}
         auth.audit(con, u, "login", "user", u["id"], ip=_ip(request))
     _start_session(request, u)
     return {"ok": True, "user": auth.public(u)}
+
+
+class CodeIn(BaseModel):
+    code: str = ""
+
+
+TWOFA_DELAY = 300
+
+
+@app.post("/api/login/code")
+def login_code(body: CodeIn, request: Request):
+    p = request.session.get("pending_2fa")
+    if not isinstance(p, dict) or time.time() - p.get("at", 0) > TWOFA_DELAY:
+        request.session.pop("pending_2fa", None)
+        raise ApiError(401, "err.twofa_expired")
+    with db.session() as con:
+        try:
+            u, how = auth.login_second_step(con, p["uid"], p["sv"], body.code)
+        except AuthError as e:
+            row = con.execute("SELECT username FROM users WHERE id = ?", (p["uid"],)).fetchone()
+            auth.audit(con, None, "login.failed", ip=_ip(request), username=row[0] if row else None, reason=e.key,
+                       step="2fa")
+            con.commit()
+            if e.key != "err.bad_code":
+                request.session.pop("pending_2fa", None)
+            raise
+        auth.audit(con, u, "login", "user", u["id"], ip=_ip(request), via="2fa-" + how)
+    _start_session(request, u)
+    out = {"ok": True, "user": auth.public(u)}
+    if how == "secours":
+        out["recovery_left"] = twofa.recovery_left(u.get("totp_recovery"))
+    return out
 
 
 @app.post("/api/logout")
@@ -439,6 +478,104 @@ def change_my_password(body: PasswordIn, request: Request):
     return {"ok": True, "user": auth.public(u)}
 
 
+# ---------------------------------------------------------------------- double authentification (mon compte)
+
+class PwOnlyIn(BaseModel):
+    password: str = ""
+
+
+class TwofaOffIn(BaseModel):
+    password: str = ""
+    code: str = ""
+
+
+def _recheck(con, u: dict, password: str) -> dict:
+    """Mot de passe redemandé avant de toucher à la double authentification."""
+    full = auth.load_user(con, u["id"])
+    if not auth.check_password(password, full["password_hash"]):
+        raise ApiError(400, "err.password_current")
+    return full
+
+
+def _twofa_state(u: dict) -> dict:
+    return {"enabled": bool(u.get("totp_secret")), "since": u.get("totp_since"),
+            "recovery_left": twofa.recovery_left(u.get("totp_recovery")) if u.get("totp_secret") else 0}
+
+
+@app.get("/api/me/2fa")
+def twofa_get(request: Request):
+    u = _me(request)
+    with db.session() as con:
+        return _twofa_state(auth.load_user(con, u["id"]))
+
+
+@app.post("/api/me/2fa/debut")
+def twofa_start(body: PwOnlyIn, request: Request):
+    """Nouveau secret à scanner ; rien n'est activé tant qu'un premier code n'a pas été tapé."""
+    u = _me(request)
+    with db.session() as con:
+        full = _recheck(con, u, body.password)
+        if full.get("totp_secret"):
+            raise ApiError(400, "err.twofa_already")
+        secret = twofa.new_secret()
+        con.execute("UPDATE users SET totp_pending = ? WHERE id = ?", (twofa.seal(secret), u["id"]))
+    link = twofa.uri(secret, u["username"])
+    return {"secret": twofa.grouped(secret), "uri": link, "qr": twofa.qr_svg(link)}
+
+
+@app.post("/api/me/2fa/activer")
+def twofa_confirm(body: CodeIn, request: Request):
+    u = _me(request)
+    with db.session() as con:
+        full = auth.load_user(con, u["id"])
+        if full.get("totp_secret"):
+            raise ApiError(400, "err.twofa_already")
+        secret = twofa.unseal(full.get("totp_pending"))
+        if not secret:
+            raise ApiError(400, "err.twofa_expired")
+        step = twofa.verify(secret, body.code)
+        if step is None:
+            raise ApiError(400, "err.bad_code")
+        codes = twofa.new_recovery_codes()
+        con.execute("""UPDATE users SET totp_secret = ?, totp_pending = NULL, totp_recovery = ?, totp_last = ?,
+                       totp_failed = 0, totp_since = ?, updated_at = ? WHERE id = ?""",
+                    (twofa.seal(secret), twofa.hash_recovery(codes), step, db.now(), db.now(), u["id"]))
+        _audit(con, request, "twofa.on", "user", u["id"])
+        state = _twofa_state(auth.load_user(con, u["id"]))
+    return {**state, "recovery_codes": codes}
+
+
+@app.post("/api/me/2fa/desactiver")
+def twofa_off(body: TwofaOffIn, request: Request):
+    u = _me(request)
+    with db.session() as con:
+        full = _recheck(con, u, body.password)
+        if not full.get("totp_secret"):
+            raise ApiError(400, "err.twofa_off")
+        try:
+            auth.second_factor(con, full, body.code)
+        except AuthError:
+            con.commit()  # l'erreur compte
+            raise
+        auth.twofa_clear(con, u["id"])
+        _audit(con, request, "twofa.off", "user", u["id"])
+        return _twofa_state(auth.load_user(con, u["id"]))
+
+
+@app.post("/api/me/2fa/secours")
+def twofa_new_recovery(body: PwOnlyIn, request: Request):
+    u = _me(request)
+    with db.session() as con:
+        full = _recheck(con, u, body.password)
+        if not full.get("totp_secret"):
+            raise ApiError(400, "err.twofa_off")
+        codes = twofa.new_recovery_codes()
+        con.execute("UPDATE users SET totp_recovery = ? WHERE id = ?", (twofa.hash_recovery(codes), u["id"]))
+        _audit(con, request, "twofa.recovery", "user", u["id"])
+        state = _twofa_state(auth.load_user(con, u["id"]))
+    return {**state, "recovery_codes": codes}
+
+
 class UserIn(BaseModel):
     username: Optional[str] = None
     display_name: Optional[str] = None
@@ -536,6 +673,21 @@ def _managed_user(con, request: Request, uid: int) -> tuple[dict, dict]:
     if not auth.can_manage(con, actor, u):
         raise ApiError(403, "err.forbidden")
     return actor, u
+
+
+@app.post("/api/users/{uid}/2fa/reset")
+def reset_user_twofa(uid: int, request: Request):
+    """Téléphone perdu, plus de codes de secours : un administrateur (ou la personne qui gère ce compte) enlève la
+    double authentification ; la personne pourra la remettre dans Mon compte."""
+    if _need(request, "users.manage")["id"] == uid:
+        raise ApiError(400, "err.twofa_self")
+    with db.session() as con:
+        actor, u = _managed_user(con, request, uid)
+        if not u.get("totp_secret"):
+            raise ApiError(400, "err.twofa_off")
+        auth.twofa_clear(con, uid)
+        _audit(con, request, "user.twofa_reset", "user", uid, username=u["username"])
+        return auth.public(auth.load_user(con, uid))
 
 
 @app.put("/api/users/{uid}")
@@ -909,6 +1061,58 @@ def backup_restore(request: Request, file: UploadFile = File(...), password: str
                             (engine.MATCH_VERSION,))
     request.session.clear()  # les comptes sont ceux de la sauvegarde : on se reconnecte
     return {"ok": True, **r}
+
+
+# ====================================================================== connexion sécurisée (HTTPS)
+
+class HttpsIn(BaseModel):
+    active: Optional[bool] = None
+    add_host: bool = False
+
+
+def _https_info(request: Request) -> dict:
+    out = tls.info(request.headers.get("host"))
+    out["secure"] = request.url.scheme == "https"
+    out["port"] = config.PORT
+    return out
+
+
+@app.get("/api/https")
+def https_get(request: Request):
+    _need_admin(request)
+    return _https_info(request)
+
+
+@app.put("/api/https")
+def https_set(body: HttpsIn, request: Request):
+    """Active ou désactive la connexion sécurisée (au prochain lancement) ; ajoute l'adresse utilisée en ce moment
+    au certificat. Le certificat est préparé tout de suite : on peut l'installer sur les appareils avant de
+    redémarrer."""
+    _need_admin(request)
+    host = tls.clean_name(request.headers.get("host") or "")
+    try:
+        if body.active is not None:
+            tls.choose(body.active)
+        added = None
+        if (body.add_host or body.active) and host and host not in ("localhost", "127.0.0.1", "::1"):
+            added = tls.add_name(host)
+        changed = tls.ensure_auto() if tls.setting()[0] == "auto" else {}
+    except tls.TLSError as e:
+        raise ApiError(409 if e.key == "err.https_env" else 400, e.key, **e.params) from None
+    with db.session() as con:
+        if body.active is not None:
+            _audit(con, request, "https.on" if body.active else "https.off")
+        if added:
+            _audit(con, request, "https.host", host=added)
+    return {**_https_info(request), "ca_changed": bool(changed.get("ca_changed"))}
+
+
+@app.get("/api/https/certificat")
+def https_ca():
+    p = tls.ca_file()
+    if not p:
+        raise ApiError(404, "err.not_found")
+    return FileResponse(p, media_type="application/x-x509-ca-cert", filename=f"{config.slug()}-autorite.crt")
 
 
 def _ocr_opts(con) -> dict:

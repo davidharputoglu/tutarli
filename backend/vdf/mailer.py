@@ -134,7 +134,9 @@ def save_settings(con, data: dict) -> dict:
 
 def guess_app_url() -> str:
     host = config.HOST if config.HOST not in ("0.0.0.0", "::", "") else (socket.gethostname() or "127.0.0.1")
-    return f"http://{host}:{config.PORT}/"
+    from . import tls
+
+    return f"{tls.scheme()}://{host}:{config.PORT}/"
 
 
 def app_url(s: dict) -> str:

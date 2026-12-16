@@ -4,6 +4,9 @@ updates:
   - package-ecosystem: pip
     directory: /backend
     schedule: { interval: monthly }
+    # les dépendances sont écrites « >= » : pip prend déjà la dernière version ; relever le minimum pourrait
+    # empêcher l'installation sur Raspberry Pi 32 bits (paquets précompilés de piwheels parfois en retard)
+    versioning-strategy: increase-if-necessary
     groups:
       python: { patterns: ["*"] }
   - package-ecosystem: npm
